@@ -1,0 +1,23 @@
+# وابستگی‌ها و خروجی‌های تولیدشده
+node_modules/
+dist/
+build/
+coverage/
+__pycache__/
+*.pyc
+
+# فایل‌های موقت و پشتیبان
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# سمت سرور
+server/.ratelimit/
+server/config.local.php
+/backups/
+
+# ویرایشگرها
+.vscode/
+.idea/
+*.swp
