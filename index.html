@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f7fb">
+<meta name="description" content="فاکتوریار — سامانه حسابداری خرید، فروش، تولید و انبار؛ کاملاً محلی، بدون سرور، با تقویم شمسی، چاپ و PDF و پشتیبان‌گیری">
+<meta name="color-scheme" content="light dark">
+<title>فاکتوریار — سامانه حسابداری خرید، فروش، تولید و انبار</title>
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6df6'/%3E%3Cpath d='M16 46V20a4 4 0 0 1 4-4h16l12 12v18a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4z' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M36 16v12h12M24 34h12M24 42h18' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<link rel="stylesheet" href="vendor/vazirmatn.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/print.css">
+
+<!-- کتابخانه‌های اختیاری (محلی، آفلاین) -->
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="vendor/html2canvas.min.js" defer></script>
+<script src="vendor/xlsx.full.min.js" defer></script>
+<script src="vendor/chart.umd.min.js" defer></script>
+</head>
+<body>
+
+<div id="boot" class="boot">
+  <div class="boot-logo">
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+      <rect width="64" height="64" rx="16" fill="#2f6df6"/>
+      <path d="M16 46V20a4 4 0 0 1 4-4h16l12 12v18a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4z" fill="none" stroke="#fff" stroke-width="3"/>
+      <path d="M36 16v12h12M24 34h12M24 42h18" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <h1>فاکتوریار</h1>
+  <p>سامانه حسابداری خرید، فروش، تولید و انبار</p>
+  <div class="boot-bar"><i></i></div>
+  <small id="bootMsg">در حال آماده‌سازی داده‌های محلی…</small>
+</div>
+
+<noscript>
+  <div style="padding:40px;text-align:center;font-family:Tahoma">
+    برای استفاده از فاکتوریار، جاوااسکریپت مرورگر را فعال کنید.
+  </div>
+</noscript>
+
+<div id="app" aria-hidden="false"></div>
+
+<script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
