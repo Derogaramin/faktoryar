@@ -1,0 +1,223 @@
+/* ==================================================================
+   فاکتوریار — شیوه‌نامه چاپ و خروجی PDF
+   شامل: قالب فاکتور، گزارش‌ها، رسیدها و تنظیمات کاغذ (A4/A5/80mm)
+   ================================================================== */
+
+/* ---------- پایه چاپ ---------- */
+#print-root { display: none; }
+
+.print-overlay {
+  position: fixed; inset: 0; z-index: 400; background: rgba(15, 23, 42, .78);
+  display: flex; flex-direction: column; backdrop-filter: blur(4px);
+  animation: fadeIn .18s ease;
+}
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+.po-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 18px; background: #fff; color: #16202e; border-bottom: 1px solid #dfe4ee;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .2); flex-wrap: wrap;
+}
+.po-title { font-weight: 700; font-size: .95rem; }
+.po-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.po-body {
+  flex: 1; overflow: auto; padding: 22px; display: flex; justify-content: center; align-items: flex-start;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 12px, transparent 12px 24px);
+}
+.po-body > .sheet { box-shadow: 0 12px 44px rgba(0, 0, 0, .45); margin-bottom: 30px; }
+
+/* حالت چاپ */
+body.printing #app,
+body.printing .toast-root,
+body.printing .modal-backdrop,
+body.printing .sidebar-backdrop,
+body.printing .boot { display: none !important; }
+
+body.printing #print-root { display: block !important; }
+body.printing .print-overlay { position: static; background: none; backdrop-filter: none; display: block; }
+body.printing .po-body { padding: 0; overflow: visible; display: block; background: none; }
+body.printing .po-body > .sheet { box-shadow: none; margin: 0; }
+
+@media print {
+  html, body {
+    background: #fff !important; margin: 0 !important; padding: 0 !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    color: #000 !important;
+  }
+  #app, .toast-root, .modal-backdrop, .sidebar-backdrop, .boot, .po-bar, .no-print { display: none !important; }
+  #print-root { display: block !important; }
+  .print-overlay { position: static !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; }
+  .po-body { padding: 0 !important; overflow: visible !important; display: block !important; background: none !important; }
+  .po-body > .sheet { box-shadow: none !important; margin: 0 !important; border: 0 !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+}
+
+/* ---------- اندازه کاغذ ---------- */
+.sheet {
+  background: #fff; color: #10161f; position: relative;
+  font-family: 'Vazirmatn', Tahoma, sans-serif; font-size: 11.5px; line-height: 1.75;
+  padding: 13mm 12mm; margin: 0 auto; box-sizing: border-box; width: 100%;
+}
+.sheet[data-paper="A4"] { max-width: 210mm; min-height: 297mm; }
+.sheet[data-paper="A5"] { max-width: 148mm; min-height: 210mm; font-size: 10.5px; padding: 9mm 8mm; }
+.sheet[data-paper="80mm"] { max-width: 80mm; min-height: auto; padding: 5mm 4mm; font-size: 9.5px; }
+.sheet[data-paper="letter"] { max-width: 216mm; min-height: 279mm; }
+
+@page { size: A4 portrait; margin: 8mm; }
+
+/* ---------- سربرگ فاکتور ---------- */
+.inv-head {
+  display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: stretch;
+  border: 1.6px solid #1b2430; border-radius: 5px; overflow: hidden; margin-bottom: 9px;
+}
+.inv-brand { display: flex; gap: 11px; padding: 10px 13px; align-items: flex-start; }
+.inv-logo { width: 66px; height: 66px; object-fit: contain; flex: 0 0 66px; border-radius: 4px; }
+.inv-logo-ph {
+  width: 66px; height: 66px; flex: 0 0 66px; border-radius: 4px; display: grid; place-items: center;
+  border: 1px dashed #b6bdca; color: #8d95a5; font-size: 9px;
+}
+.inv-company h1 { font-size: 15.5px; margin: 0 0 3px; font-weight: 900; color: #0d1420; line-height: 1.5; }
+.inv-company .mut { color: #525c6c; }
+.inv-company .small { font-size: 9.6px; line-height: 1.85; }
+
+.inv-title {
+  border-inline-start: 1.6px solid #1b2430; padding: 10px 14px;
+  display: flex; flex-direction: column; gap: 7px; min-width: 215px; background: #f6f8fc;
+}
+.inv-type {
+  text-align: center; font-size: 14.5px; font-weight: 900; color: #0d1420;
+  padding: 5px 10px; border: 1.4px solid #1b2430; border-radius: 4px; background: #fff; letter-spacing: -.2px;
+}
+.inv-type.cancelled { color: #b02020; border-color: #b02020; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 10.4px; }
+table.kv th { text-align: start; color: #5c6675; font-weight: 500; padding: 2.5px 6px 2.5px 0; width: 42%; white-space: nowrap; }
+table.kv td { padding: 2.5px 0; font-weight: 700; color: #10161f; font-variant-numeric: tabular-nums; }
+table.kv td.mono { font-size: 8.4px; letter-spacing: -.2px; direction: ltr; text-align: right; }
+
+/* ---------- طرفین معامله ---------- */
+.inv-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 9px; }
+.party { border: 1.1px solid #c8cfdb; border-radius: 5px; overflow: hidden; }
+.party-t {
+  background: #eef2f8; color: #1b2430; font-weight: 800; font-size: 10.6px;
+  padding: 4px 10px; border-bottom: 1.1px solid #c8cfdb;
+}
+table.kv2 { width: 100%; border-collapse: collapse; font-size: 10.2px; }
+table.kv2 th {
+  text-align: start; font-weight: 500; color: #5c6675; padding: 3px 9px;
+  width: 33%; white-space: nowrap; border-bottom: 1px dotted #dfe4ec; vertical-align: top;
+}
+table.kv2 td { padding: 3px 9px; color: #10161f; font-weight: 600; border-bottom: 1px dotted #dfe4ec; word-break: break-word; }
+table.kv2 tr:last-child th, table.kv2 tr:last-child td { border-bottom: 0; }
+table.kv2.rep-info { border: 1.1px solid #c8cfdb; border-radius: 5px; margin-bottom: 10px; }
+table.kv2.rep-info th { width: 20%; background: #f6f8fc; }
+
+/* ---------- جدول اقلام ---------- */
+table.inv-items { width: 100%; border-collapse: collapse; font-size: 10.6px; margin-bottom: 9px; }
+table.inv-items thead th {
+  background: #1b2430 !important; color: #fff !important; font-weight: 700; font-size: 10px;
+  padding: 6px 5px; border: 1px solid #1b2430; text-align: center; white-space: nowrap;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+table.inv-items thead th.n { text-align: center; }
+table.inv-items tbody td {
+  padding: 5.5px 6px; border: 1px solid #ccd3de; text-align: center; vertical-align: middle; color: #10161f;
+}
+table.inv-items tbody td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.inv-items tbody td.c { text-align: center; }
+table.inv-items tbody td.b { font-weight: 800; }
+table.inv-items tbody tr:nth-child(even) { background: #f7f9fc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+table.inv-items tbody tr { page-break-inside: avoid; }
+table.inv-items .row-note { font-size: 8.8px; color: #6b7484; margin-top: 1px; }
+table.inv-items tfoot td {
+  background: #eef2f8 !important; font-weight: 800; padding: 6px; border: 1px solid #b9c2d0;
+  font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+table.inv-items.thermal { font-size: 9.2px; }
+
+/* ---------- جمع‌ها و پانویس ---------- */
+.inv-foot { display: grid; grid-template-columns: 1fr 300px; gap: 11px; align-items: start; }
+.inv-notes { display: flex; flex-direction: column; gap: 6px; }
+.note-box {
+  border: 1px solid #d7dde7; border-radius: 4px; padding: 6px 9px; font-size: 10px; color: #333c4a;
+  background: #fbfcfe; line-height: 1.85;
+}
+.note-box.legal { color: #6b7484; font-size: 9.2px; background: #f7f9fc; }
+.note-box b { color: #1b2430; }
+.words {
+  border: 1.3px dashed #9fb0c8; border-radius: 4px; padding: 6px 10px;
+  font-size: 10.4px; background: #f6f9fd; color: #1b2430;
+}
+.words b { font-weight: 800; }
+
+.inv-sums { display: flex; flex-direction: column; gap: 7px; }
+table.sums { width: 100%; border-collapse: collapse; border: 1.2px solid #b9c2d0; border-radius: 5px; overflow: hidden; }
+table.sums td { padding: 5px 9px; border-bottom: 1px solid #dfe4ec; font-size: 10.4px; color: #333c4a; }
+table.sums td.n { text-align: left; font-weight: 700; font-variant-numeric: tabular-nums; color: #10161f; direction: ltr; }
+table.sums tr.grand td {
+  background: #1b2430 !important; color: #fff !important; font-size: 12.6px; font-weight: 900;
+  border-bottom: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+table.sums tr.due td { background: #fff4f4 !important; color: #b02020 !important; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pay-meta { display: flex; flex-direction: column; gap: 2px; font-size: 9.6px; color: #525c6c; }
+.pay-meta b { color: #10161f; }
+
+.pay-list { margin-bottom: 9px; }
+.pl-title { font-weight: 800; font-size: 10.6px; margin-bottom: 4px; color: #1b2430; }
+
+/* ---------- امضاها ---------- */
+.inv-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-top: 16px; }
+.sign-box {
+  border: 1px solid #c8cfdb; border-radius: 5px; min-height: 74px; position: relative;
+  display: flex; align-items: flex-end; justify-content: center; padding: 5px;
+}
+.sign-box span { font-size: 9.4px; color: #6b7484; }
+.sign-box .stamp { position: absolute; inset: 6px; object-fit: contain; opacity: .88; }
+
+.inv-meta {
+  display: flex; gap: 16px; justify-content: space-between; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 7px; border-top: 1px solid #d7dde7;
+  font-size: 8.8px; color: #7b8494;
+}
+.inv-meta b { color: #525c6c; font-weight: 600; }
+
+/* ---------- مهر واترمارک ---------- */
+.watermark {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  font-size: 92px; font-weight: 900; color: rgba(224, 49, 49, .10);
+  transform: rotate(-24deg); letter-spacing: 6px; z-index: 5;
+}
+.watermark.light { color: rgba(120, 130, 150, .12); font-size: 78px; }
+
+/* ---------- سربرگ گزارش ---------- */
+.report-sheet { padding: 11mm 10mm; }
+.rep-head {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 13px; align-items: center;
+  border-bottom: 2.2px solid #1b2430; padding-bottom: 9px; margin-bottom: 11px;
+}
+.rep-head h1 { font-size: 14px; margin: 0; font-weight: 900; color: #0d1420; }
+.rep-title { font-size: 13px; font-weight: 800; color: #1b2430; margin-top: 2px; }
+.rep-date { text-align: left; direction: ltr; }
+.rep-table { font-size: 10.2px; }
+.rep-table thead th { position: static; }
+.receipt-body { padding: 6px 0; }
+.receipt-body table.kv2 th { width: 34%; }
+
+/* ---------- نسخه حرارتی ۸ سانتی‌متری ---------- */
+.sheet[data-paper="80mm"] .inv-head, .sheet[data-paper="80mm"] .inv-head{ grid-template-columns: 1fr; }
+.sheet[data-paper="80mm"] .inv-title, .sheet[data-paper="80mm"] .inv-title{ border-inline-start: 0; border-top: 1px solid #1b2430; min-width: 0; }
+.sheet[data-paper="80mm"] .inv-parties, .sheet[data-paper="80mm"] .inv-parties{ grid-template-columns: 1fr; }
+.sheet[data-paper="80mm"] .inv-foot, .sheet[data-paper="80mm"] .inv-foot{ grid-template-columns: 1fr; }
+.sheet[data-paper="80mm"] .inv-sign, .sheet[data-paper="80mm"] .inv-sign{ grid-template-columns: 1fr 1fr; }
+.sheet[data-paper="80mm"] .inv-logo, .sheet[data-paper="80mm"] .inv-logo{ width: 48px; height: 48px; flex: 0 0 48px; }
+.sheet[data-paper="80mm"] .watermark, .sheet[data-paper="80mm"] .watermark{ font-size: 34px; }
+
+/* ---------- چند نسخه ---------- */
+.copies > .sheet { page-break-after: always; }
+.copies > .sheet:last-child { page-break-after: auto; }
+
+/* ---------- نگهدارنده PDF (خارج از صفحه) ---------- */
+.pdf-holder { position: fixed; inset-inline-start: -20000px; top: 0; width: 794px; background: #fff; z-index: -1; }
+.pdf-holder .sheet { box-shadow: none; margin: 0; }
+
+/* RTL در چاپ */
+.rtl-doc { direction: rtl; text-align: right; }
+.rtl-doc table.sums td.n { text-align: left; }
