@@ -102,6 +102,18 @@ export function salesReport({ from = '', to = '', groupBy = 'month', partyId = '
   return { rows, totals, detail: rowsFiltered, groupBy };
 }
 
+function unitCostAtHistorical(productId, warehouseId, asOfDate) {
+  // رفع نقد ۰۵-۷-۱: بهای میانگین در تاریخ فروش، نه امروز.
+  const movs = query.where('movements', m => m.productId === productId && m.warehouseId === warehouseId && cmpJalali(m.date, asOfDate) <= 0);
+  let totalQty = 0, totalCost = 0;
+  for (const m of movs) {
+    const q = toNumber(m.qty);
+    if (q > 0) { totalQty += q; totalCost += q * toNumber(m.unitCost); }
+    else if (q < 0) { const avg = totalQty > 0 ? totalCost / totalQty : 0; totalQty += q; totalCost += q * avg; }
+  }
+  return totalQty > 0 ? totalCost / totalQty : 0;
+}
+
 function unitCostAt(date, productId, warehouseId) {
   // بهای جاری (میانگین موزون) — برای گزارش‌ها تقریب دوره جاری
   const c = getStock(productId, warehouseId).cost;
