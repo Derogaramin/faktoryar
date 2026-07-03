@@ -65,7 +65,9 @@ export default async function usersView(params = {}) {
         {
           icon: 'user', title: 'ورود به‌عنوان این کاربر', variant: 'success',
           onClick: async r => {
-            if (r.pin) {
+            // رفع V-01: شرط r.pin همیشه false بود (چون migratePinHashes در store.js:87
+            // فیلد pin را delete می‌کرد و فقط pinHash باقی می‌ماند). باید pinHash بررسی شود.
+            if (r.pinHash) {
               const ok = await askPin(r);
               if (!ok) { notify.error('رمز نادرست است'); return; }
             }
