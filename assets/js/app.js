@@ -1,0 +1,263 @@
+/**
+ * فاکتوریار — راه‌انداز برنامه
+ * ترتیب: بارگذاری داده → اعمال تنظیمات → ساخت پوسته → ثبت مسیرها → شروع
+ */
+import { init as initDB, settings, setSettings, on, query, repo, countAll, log } from './data/db.js';
+import { load as loadStore, storageInfo, onLoad as onStoreEvent, getPrefs, setPrefs, APP_VERSION } from './data/store.js';
+import { setNumberSettings, money, toFa, getNumberSettings } from './utils/numbers.js';
+import { initTheme, applyTheme } from './ui/theme.js';
+import { buildLayout, refreshTopbar, setActiveNav, openGlobalSearch } from './ui/layout.js';
+import { registerRoutes, setNotFound, setTarget, start, navigate, render, getRoute } from './router.js';
+import { modal, btn, notify, toast, confirmDialog, L } from './ui/components.js';
+import { h, icon, onKey } from './utils/dom.js';
+import { autoBackupIfDue } from './services/io.js';
+import { startAutoSync, syncState } from './services/server.js';
+import { ensureSeed, hasAnyData, seedStats } from './data/seed.js';
+
+/* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
+const V = {
+  dashboard: () => import('./views/dashboard.js'),
+  documents: () => import('./views/documents.js'),
+  docForm: () => import('./views/docForm.js'),
+  inventory: () => import('./views/inventory.js'),
+  movements: () => import('./views/movements.js'),
+  stockOps: () => import('./views/stockOps.js'),
+  stocktake: () => import('./views/stocktake.js'),
+  production: () => import('./views/production.js'),
+  bom: () => import('./views/bom.js'),
+  finance: () => import('./views/finance.js'),
+  reports: () => import('./views/reports.js'),
+  settings: () => import('./views/settings.js'),
+  data: () => import('./views/data.js'),
+  users: () => import('./views/users.js'),
+  logs: () => import('./views/logs.js'),
+  guide: () => import('./views/guide.js'),
+  about: () => import('./views/about.js'),
+  basics: () => import('./views/basics.js'),
+  notFound: () => import('./views/notFound.js'),
+};
+
+const wrap = (loader, fn = 'default') => async (params, key) => {
+  const mod = await loader();
+  return (mod[fn] || mod.default)(params, key);
+};
+
+const ROUTES = {
+  dashboard: wrap(V.dashboard),
+
+  sale: wrap(V.documents, 'documentsView'),
+  purchase: wrap(V.documents, 'documentsView'),
+  sale_return: wrap(V.documents, 'documentsView'),
+  purchase_return: wrap(V.documents, 'documentsView'),
+  proforma: wrap(V.documents, 'documentsView'),
+  'doc-form': wrap(V.docForm),
+
+  inventory: wrap(V.inventory, 'inventoryView'),
+  movements: wrap(V.movements),
+  'stock-ops': wrap(V.stockOps),
+  stocktake: wrap(V.stocktake),
+  warehouses: wrap(V.basics, 'warehousesView'),
+
+  production: wrap(V.production, 'productionView'),
+  bom: wrap(V.bom),
+
+  finance: wrap(V.finance, 'financeView'),
+  expenses: wrap(V.finance, 'expensesView'),
+  accounts: wrap(V.basics, 'accountsView'),
+
+  'report-pnl': wrap(V.reports, 'pnlView'),
+  'report-sales': wrap(V.reports, 'salesReportView'),
+  'report-purchases': wrap(V.reports, 'purchaseReportView'),
+  'report-inventory': wrap(V.reports, 'inventoryReportView'),
+  'report-accounts': wrap(V.reports, 'accountsReportView'),
+  'report-products': wrap(V.reports, 'productsReportView'),
+  'report-vat': wrap(V.reports, 'vatReportView'),
+  'report-cash': wrap(V.reports, 'cashReportView'),
+  'report-production': wrap(V.reports, 'productionReportView'),
+
+  products: wrap(V.basics, 'productsView'),
+  categories: wrap(V.basics, 'categoriesView'),
+  parties: wrap(V.basics, 'partiesView'),
+  customers: wrap(V.basics, 'customersView'),
+  suppliers: wrap(V.basics, 'suppliersView'),
+
+  settings: wrap(V.settings),
+  data: wrap(V.data),
+  users: wrap(V.users),
+  logs: wrap(V.logs),
+  guide: wrap(V.guide),
+  about: wrap(V.about),
+};
+
+/* ---------- اعمال تنظیمات روی ابزارها ---------- */
+export function applySettingsToUI() {
+  const st = settings();
+  setNumberSettings({
+    faDigits: st.locale.faDigits !== false,
+    currency: st.locale.currency || 'تومان',
+    decimals: Number(st.locale.decimals || 0),
+  });
+  applyTheme(st.theme);
+  document.documentElement.lang = 'fa';
+  document.documentElement.dir = 'rtl';
+  refreshTopbar();
+}
+
+/* ---------- راه‌اندازی ---------- */
+async function boot() {
+  loadStore();
+  initDB();
+
+  const st = settings();
+  if (!st.server.deviceId) setSettings({ server: { deviceId: 'dev-' + Math.random().toString(36).slice(2, 10) } });
+
+  const content = buildLayout();
+  setTarget(content);
+  registerRoutes(ROUTES);
+  setNotFound(async () => {
+    const m = await V.notFound();
+    return m.default(getRoute());
+  });
+
+  initTheme();
+  applySettingsToUI();
+  bindShortcuts();
+  bindDataEvents();
+
+  start();
+  hideBoot();
+
+  // اگر داده‌ای وجود ندارد، خوش‌آمدگویی
+  if (!hasAnyData()) {
+    setTimeout(showWelcome, 500);
+  } else {
+    autoBackupIfDue();
+    remindBackupIfNeeded();
+  }
+
+  if (syncState().enabled && syncState().autoSync) startAutoSync();
+
+  window.addEventListener('beforeunload', e => {
+    try { localStorage.setItem('faktoryar_lastRoute', location.hash); } catch {}
+  });
+
+  console.log('%cفاکتوریار', 'background:#2f6df6;color:#fff;padding:4px 10px;border-radius:6px;font-weight:700', `نسخه ${APP_VERSION} آماده است.`);
+}
+
+/* ---------- پنهان‌کردن صفحه راه‌اندازی ---------- */
+function hideBoot() {
+  const b = document.getElementById('boot');
+  if (!b) return;
+  b.classList.add('hide');
+  setTimeout(() => b.remove(), 600);
+}
+
+/* ---------- خوش‌آمدگویی ---------- */
+function showWelcome() {
+  const m = modal({
+    title: 'به فاکتوریار خوش آمدید 👋',
+    size: 'md',
+    content: h('div.welcome', {
+      html: `
+      <p>«فاکتوریار» یک سامانه حسابداری خرید، فروش، تولید و انبار است که <b>بدون سرور</b> و کاملاً روی مرورگر شما اجرا می‌شود و داده‌ها در حافظه محلی (<code>localStorage</code>) نگهداری می‌شوند.</p>
+      <div class="wel-cards">
+        <div class="wel-card"><span>${icon('database', 20)}</span><b>۱) داده نمونه</b><small>یک کسب‌وکار فرضی با کالا، مشتری، فاکتور و گزارش‌های کامل — برای آشنایی سریع.</small></div>
+        <div class="wel-card"><span>${icon('settings', 20)}</span><b>۲) شروع از صفر</b><small>ابتدا اطلاعات شرکت، انبار و کالاها را وارد کنید و سپس فاکتور بزنید.</small></div>
+        <div class="wel-card"><span>${icon('upload', 20)}</span><b>۳) وارد کردن داده</b><small>از فایل JSON/CSV/Excel موجود خود داده‌ها را وارد کنید (بخش «داده و پشتیبان»).</small></div>
+      </div>
+      <p class="mut small">⚠ چون داده فقط در این مرورگر ذخیره می‌شود، <b>پشتیبان‌گیری منظم</b> فراموش نشود. برای چندکاربرگی می‌توانید لایه سرور PHP را فعال کنید.</p>`,
+    }),
+    footer: [
+      btn('شروع از صفر', { variant: 'ghost', onClick: () => { m.close(); navigate('settings'); } }),
+      btn('وارد کردن داده', { variant: 'soft', icon: 'upload', onClick: () => { m.close(); navigate('data'); } }),
+      btn('بارگذاری داده نمونه', { variant: 'primary', icon: 'sparkles', onClick: () => {
+        ensureSeed({ force: true });
+        applySettingsToUI();
+        m.close();
+        notify.success('داده نمونه بارگذاری شد');
+        navigate('dashboard');
+      } }),
+    ],
+  });
+}
+
+function remindBackupIfNeeded() {
+  const st = settings();
+  const prefs = getPrefs();
+  const hours = st.backup.remindHours || 168;
+  const last = prefs.lastBackupRemind ? Date.parse(prefs.lastBackupRemind) : 0;
+  if (Date.now() - last > hours * 3600000) {
+    setPrefs({ lastBackupRemind: new Date().toISOString() });
+    setTimeout(() => {
+      toast(`از آخرین پشتیبان‌گیری شما مدتی گذشته است. <button class="t-link" id="bkNow">همین حالا پشتیبان بگیر</button>`, 'warning', 9000);
+      document.getElementById('bkNow')?.addEventListener('click', async () => {
+        const io = await import('./services/io.js');
+        io.backupFull();
+        notify.success('فایل پشتیبان دانلود شد');
+      });
+    }, 2500);
+  }
+}
+
+/* ---------- میان‌برها ---------- */
+function bindShortcuts() {
+  onKey('ctrl+k', () => openGlobalSearch());
+  onKey('ctrl+n', () => navigate('doc-form', { type: 'sale', new: 1 }));
+  onKey('ctrl+shift+n', () => navigate('doc-form', { type: 'purchase', new: 1 }));
+  onKey('f2', () => openGlobalSearch());
+  onKey('ctrl+d', () => navigate('dashboard'));
+  onKey('ctrl+/', () => navigate('guide'));
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  const quick = ['dashboard', 'sale', 'purchase', 'inventory', 'finance', 'report-pnl', 'settings', 'data', 'guide'];
+  keys.forEach((k, i) => onKey('alt+' + k, () => navigate(quick[i]), { allowInInput: true }));
+}
+
+/* ---------- رویدادهای داده ---------- */
+function bindDataEvents() {
+  on('*', () => { /* ذخیره‌سازی خودکار توسط store انجام می‌شود */ });
+  onStoreEvent((event) => {
+    if (event === 'quota') refreshTopbar();
+    if (event === 'restored' || event === 'reset') { applySettingsToUI(); render(); }
+  });
+  on('settings', () => { applySettingsToUI(); });
+  document.addEventListener('server-status', () => refreshTopbar());
+  document.addEventListener('theme-changed', () => refreshTopbar());
+
+  // هشدار پرشدن حافظه
+  onStoreEvent((ev, payload) => {
+    if (ev === 'quota' && payload && payload.size) {
+      const info = storageInfo();
+      if (info.percent > 85) notify.warn(`فضای ذخیره‌سازی محلی ${L(Math.round(info.percent))}٪ پر شده است — پشتیبان‌گیری و همگام‌سازی با سرور توصیه می‌شود.`);
+    }
+  });
+}
+
+/* ---------- API عمومی (برای کنسول و تست) ---------- */
+window.Faktoryar = {
+  version: APP_VERSION,
+  settings, setSettings, query, repo, countAll, storageInfo,
+  navigate, render, notify, money,
+  get seed() { return ensureSeed; },
+  async exportAll() { const io = await import('./services/io.js'); return io.exportAll ? io.exportAll() : null; },
+  async backup() { const io = await import('./services/io.js'); io.backupFull(); },
+  log,
+};
+
+/**
+ * راه‌اندازی خودکار فقط در محیط واقعی مرورگر انجام می‌شود
+ * (در آزمون‌های headless، تابع boot به‌صورت دستی فراخوانی می‌شود).
+ */
+if (typeof document !== 'undefined' && document.getElementById('app')) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => boot().catch(onBootError));
+  else boot().catch(onBootError);
+}
+
+function onBootError(e) {
+  hideBoot();
+  console.error(e);
+  document.getElementById('content')?.replaceChildren(h('div.page', {}, [
+    h('div.card.error-card', {}, h('div.card-body', { html: `<h3>خطای راه‌اندازی</h3><p>${e.message}</p><pre>${String(e.stack || '')}</pre>` })),
+  ]));
+}
+
+export { boot };
