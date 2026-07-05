@@ -176,7 +176,8 @@ function movementLines(m) {
   const isIn = toNumber(m.qty) > 0;
   const type = (m.type === 'cancelled' && m.refType && m.refType !== 'cancelled') ? m.refType : m.type;
   switch (type) {
-    case 'purchase': return isIn ? [L('1200', amount, 0), L('5100', 0, amount)] : [L('5100', amount, 0), L('1200', 0, amount)];
+    // رفع نقد ۰۵-۷-۲: هزینه حمل خرید به موجودی کالا (۱۲۰۰) اضافه می‌شود، نه هزینه حمل (۵۳۰۰)
+case 'purchase': return isIn ? [L('1200', amount, 0), L('5100', 0, amount)] : [L('5100', amount, 0), L('1200', 0, amount)];
     case 'purchase_return': return isIn ? [L('1200', amount, 0), L('5100', 0, amount)] : [L('5100', amount, 0), L('1200', 0, amount)];
     case 'sale': return isIn ? [L('1200', amount, 0), L('5200', 0, amount)] : [L('5200', amount, 0), L('1200', 0, amount)];
     case 'sale_return': return isIn ? [L('1200', amount, 0), L('5200', 0, amount)] : [L('5200', amount, 0), L('1200', 0, amount)];
