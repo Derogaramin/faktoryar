@@ -1,0 +1,63 @@
+# =====================================================================
+#  فاکتوریار — پیکربندی Apache (لایه سرور)
+# =====================================================================
+
+# غیرفعال‌سازی فهرست‌گیری پوشه
+Options -Indexes
+
+# مسیر پیش‌فرض
+DirectoryIndex api.php index.php
+
+# ---------------------------------------------------------------------
+# محافظت از فایل‌های حساس
+# ---------------------------------------------------------------------
+<FilesMatch "^(config\.php|db\.php|auth\.php|install\.php|schema\.sql|make-password\.php)$">
+    Require all denied
+</FilesMatch>
+
+# اگر از Apache 2.2 استفاده می‌کنید، دو خط بالا را با این‌ها جایگزین کنید:
+# <FilesMatch "^(config\.php|db\.php|auth\.php|install\.php|schema\.sql|make-password\.php)$">
+#     Order allow,deny
+#     Deny from all
+# </FilesMatch>
+
+# ---------------------------------------------------------------------
+# محدودیت حجم درخواست (برای پشتیبان‌های بزرگ)
+# ---------------------------------------------------------------------
+<IfModule mod_php.c>
+    php_value upload_max_filesize 64M
+    php_value post_max_size 64M
+    php_value max_execution_time 300
+    php_value max_input_time 300
+    php_value memory_limit 256M
+</IfModule>
+
+# ---------------------------------------------------------------------
+# فشرده‌سازی پاسخ‌ها
+# ---------------------------------------------------------------------
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE application/json text/plain
+</IfModule>
+
+# ---------------------------------------------------------------------
+# هدرهای امنیتی
+# ---------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "no-referrer"
+    Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# ---------------------------------------------------------------------
+# اگر کل اپلیکیشن (index.html و assets) در همین پوشه است،
+# مسیریابی SPA را با این قانون فعال کنید:
+# ---------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+    # دسترسی مستقیم به فایل‌ها و پوشه‌های موجود
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+</IfModule>
