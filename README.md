@@ -7,6 +7,27 @@
 و **لایه اختیاری همگام‌سازی با سرور PHP + MySQL (phpMyAdmin)**.
 
 > **نسخه:** ۱.۴.۰ — **زبان:** فارسی (RTL) — **مجوز:** MIT — **وابستگی شبکه:** ندارد (کاملاً آفلاین)
+>
+> **سازنده و نگهدارنده:** [Derogaramin](https://github.com/Derogaramin) —
+> **مخزن:** [github.com/Derogaramin/faktoryar](https://github.com/Derogaramin/faktoryar) —
+> **Issues:** [گزارش اشکال](https://github.com/Derogaramin/faktoryar/issues)
+
+---
+
+## 📚 مستندات
+
+| سند | محتوا |
+|-----|-------|
+| [QUICKSTART.md](QUICKSTART.md) | ⚡ شروع سریع در ۵ دقیقه |
+| [INSTALL.md](INSTALL.md) | 🚀 راهنمای کامل نصب (محلی، هاست، VPS، Docker) |
+| [END_USER_GUIDE.md](END_USER_GUIDE.md) | 📖 راهنمای کامل کاربر نهایی |
+| [CHANGELOG.md](CHANGELOG.md) | 📋 سند تغییرات هر نسخه |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 🤝 راهنمای مشارکت در پروژه |
+| [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | 🏷 فرایند نسخه‌گذاری و انتشار |
+| [TESTING.md](TESTING.md) | 🧪 راهنمای آزمون‌ها |
+| [ARCHITECTURE_OVERVIEW.md](ARCHITECTURE_OVERVIEW.md) | 🏛 مرور معماری |
+| [VERSION_DIFFERENCES.md](VERSION_DIFFERENCES.md) | 🔍 تحلیل تفاوت‌های نسخه‌ها |
+| [DOCS_INDEX.md](DOCS_INDEX.md) | 📚 فهرست همه مستندات |
 
 ---
 
@@ -250,6 +271,20 @@ faktoryar/
 
 MIT — استفاده آزاد با حفظ اطلاعیه مجوز.
 فونت وزیرمتن با مجوز SIL Open Font License.
+
+© ۱۴۰۵ [Derogaramin](https://github.com/Derogaramin)
+
+---
+
+## 👤 سازنده
+
+**[Derogaramin](https://github.com/Derogaramin)**
+
+- 🐙 GitHub: [github.com/Derogaramin](https://github.com/Derogaramin)
+- 📦 پروژه: [github.com/Derogaramin/faktoryar](https://github.com/Derogaramin/faktoryar)
+- 🐛 گزارش اشکال: [Issues](https://github.com/Derogaramin/faktoryar/issues)
+
+اگر پروژه برای شما مفید بود، یک ⭐ روی مخزن بزنید!
 
 ---
 
