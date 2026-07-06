@@ -1,0 +1,452 @@
+/**
+ * فاکتوریار — هسته آزمون‌ها (مشترک بین Node و مرورگر)
+ * خروجی: { pass, fail, results: [{group, name, ok, message}] }
+ */
+import * as J from '../assets/js/utils/jalaali.js';
+import * as N from '../assets/js/utils/numbers.js';
+import * as H from '../assets/js/utils/helpers.js';
+import * as CSV from '../assets/js/utils/csv.js';
+import * as XML from '../assets/js/utils/xml.js';
+import * as storeMod from '../assets/js/data/store.js';
+import * as db from '../assets/js/data/db.js';
+import * as seedMod from '../assets/js/data/seed.js';
+import * as costing from '../assets/js/domain/costing.js';
+import * as inv from '../assets/js/domain/inventory.js';
+import * as docs from '../assets/js/domain/documents.js';
+import * as fin from '../assets/js/domain/finance.js';
+import * as prod from '../assets/js/domain/production.js';
+import * as rep from '../assets/js/reports/index.js';
+import * as io from '../assets/js/services/io.js';
+
+let results = [];
+let group = '';
+let pass = 0, fail = 0;
+
+function section(t) { group = t; }
+function ok(name, cond, extra = '') {
+  const good = !!cond;
+  good ? pass++ : fail++;
+  results.push({ group, name, ok: good, message: good ? '' : (extra || 'شرط برقرار نشد') });
+}
+function eq(name, a, b, tol = 0) {
+  const good = typeof b === 'number' ? Math.abs(a - b) <= tol : String(a) === String(b);
+  ok(name, good, good ? '' : `مقدار ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+}
+
+const Y = String(J.todayJ().jy);
+
+export async function runAll(onProgress) {
+  results = []; pass = 0; fail = 0;
+
+  /* ============ ۱. تقویم شمسی ============ */
+  section('تقویم شمسی (جلالی)');
+  onProgress && onProgress(group);
+  const cases = [
+    ['2024-03-20', '1403/1/1'], ['2024-03-19', '1402/12/29'], ['2025-03-21', '1404/1/1'],
+    ['2025-09-23', '1404/7/1'], ['2026-03-21', '1405/1/1'], ['2020-02-20', '1398/12/1'],
+    ['1996-03-20', '1375/1/1'], ['2026-10-08', '1405/7/16'],
+  ];
+  for (const [g, want] of cases) {
+    const d = new Date(g + 'T00:00:00');
+    const got = J.toJalali(d);
+    eq(`تبدیل ${g} → شمسی`, `${got.jy}/${got.jm}/${got.jd}`, want);
+  }
+  ok('رفت‌وبرگشت ۲۵۰۰ روز', (() => {
+    let d = new Date(2018, 0, 1);
+    for (let i = 0; i < 2500; i++) {
+      const j = J.toJalali(d);
+      const back = J.toGregorian(j.jy, j.jm, j.jd);
+      if (back.getFullYear() !== d.getFullYear() || back.getMonth() !== d.getMonth() || back.getDate() !== d.getDate()) return false;
+      d = new Date(d.getTime() + 86400000);
+    }
+    return true;
+  })());
+  eq('کبیسه ۱۳۹۹', J.jMonthLength(1399, 12), 30);
+  eq('کبیسه ۱۴۰۳', J.jMonthLength(1403, 12), 30);
+  eq('غیرکبیسه ۱۴۰۴', J.jMonthLength(1404, 12), 29);
+  eq('طول مرداد', J.jMonthLength(1404, 5), 31);
+  eq('طول مهر', J.jMonthLength(1404, 7), 30);
+  ok('نام ماه‌ها', J.J_MONTHS.length === 12 && J.J_MONTHS[6] === 'مهر' && J.J_MONTHS[0] === 'فروردین');
+  ok('روزهای هفته از شنبه', J.WEEK_DAYS[0] === 'شنبه' && J.WEEK_DAYS[6] === 'جمعه');
+  ok('parseJalali فرمت‌های مختلف', J.parseJalali('1404-07-16').jy === 1404 && J.parseJalali('1404/7/6').jd === 6);
+  eq('اختلاف روز', J.daysBetween('1404/01/01', '1404/01/31'), 30);
+  eq('افزودن روز (مرز ماه)', J.addDays('1404/01/30', 3), '1404/02/02');
+  ok('بازه ماه جاری', (() => { const r = J.monthRange(new Date()); const f = J.parseJalali(r.from), t = J.parseJalali(r.to); return f.jd === 1 && t.jd === J.jMonthLength(t.jy, t.jm); })());
+  eq('۱۲ ماه اخیر', J.lastMonths(12).length, 12);
+  ok('شبکه تقویم', J.calendarGrid(1404, 7).every(w => w.length === 7));
+  ok('jFormatLong فارسی', J.jFormatLong(new Date(2026, 9, 8)).includes('مهر'));
+
+  /* ============ ۲. اعداد ============ */
+  section('اعداد و قالب‌بندی');
+  eq('toFa', N.toFa('1234.56'), '۱۲۳۴.۵۶');
+  eq('toEn', N.toEn('۱۲۳۴٫۵'), '1234.5');
+  eq('toNumber فارسی', N.toNumber('۱۲,۵۰۰ تومان'), 12500);
+  eq('toNumber نامعتبر', N.toNumber('abc', 7), 7);
+  eq('groupDigits', N.groupDigits(1234567.891, 2), '1,234,567.89');
+  eq('round', N.round(2.345, 2), 2.35);
+  eq('roundTo', N.roundTo(1234, 10), 1230);
+  eq('sum', N.sum([{ a: 2 }, { a: 3.5 }], x => x.a), 5.5);
+  eq('allocate جمع دقیق', N.allocate(1000, [1, 1, 1]).reduce((a, b) => a + b, 0), 1000);
+  eq('allocate تناسب', JSON.stringify(N.allocate(100, [1, 3])), JSON.stringify([25, 75]));
+  eq('weightedAvg', N.weightedAvg([{ qty: 2, cost: 100 }, { qty: 3, cost: 200 }]), 160);
+  eq('تومان→ریال', N.tomanToRial(1250), 12500);
+  eq('safeDiv', N.safeDiv(5, 0, -1), -1);
+  N.setNumberSettings({ faDigits: true, currency: 'تومان', decimals: 0 });
+  eq('money فارسی', N.money(1250000), '۱,۲۵۰,۰۰۰ تومان');
+  N.setNumberSettings({ faDigits: false });
+  eq('money لاتین', N.money(1250000), '1,250,000 تومان');
+  N.setNumberSettings({ faDigits: true });
+  eq('حروف ۱۲۵۰', N.numberToWords(1250, 'تومان'), 'یک هزار و دویست و پنجاه تومان');
+  eq('حروف ۱۲۳۴۵۶', N.numberToWords(123456), 'یکصد و بیست و سه هزار و چهارصد و پنجاه و شش');
+  eq('حروف میلیون', N.numberToWords(1000000), 'یک میلیون');
+  eq('حروف میلیارد', N.numberToWords(2500000000), 'دو میلیارد و پانصد میلیون');
+  eq('حروف صفر', N.numberToWords(0, 'ریال'), 'صفر ریال');
+  eq('حروف ۳۰۵', N.numberToWords(305), 'سیصد و پنج');
+  eq('حروف ۱۱۰', N.numberToWords(110), 'یکصد و ده');
+  eq('حروف ۲۰', N.numberToWords(20), 'بیست');
+
+  /* ============ ۳. ابزار عمومی ============ */
+  section('ابزارهای عمومی و اعتبارسنجی');
+  ok('uid یکتا', (() => { const s = new Set(); for (let i = 0; i < 2000; i++) s.add(H.uid('x_')); return s.size === 2000; })());
+  eq('escapeHtml', H.escapeHtml('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
+  ok('شناسه ملی معتبر', H.isValidNationalId(seedMod.makeNationalId(140055321)) === true);
+  ok('شناسه ملی نامعتبر رد می‌شود', H.isValidNationalId('1111111111') === false);
+  eq('humanSize', H.humanSize(2048), '2 کیلوبایت');
+  eq('compact', JSON.stringify(H.compact({ a: 1, b: '', c: null, d: { e: '', f: 2 } })), JSON.stringify({ a: 1, d: { f: 2 } }));
+  eq('groupBy', H.groupBy([{ t: 'a' }, { t: 'b' }, { t: 'a' }], 't').get('a').length, 2);
+  eq('chunk', H.chunk([1, 2, 3, 4, 5], 2).length, 3);
+  ok('debounce/throttle تعریف‌شده', typeof H.debounce === 'function' && typeof H.throttle === 'function');
+
+  /* ============ ۴. CSV ============ */
+  section('CSV — ساخت و تجزیه');
+  const csvRows = [{ name: 'کالا, ساده', qty: 2, note: 'دارای "نقل‌قول"\nو خط جدید' }, { name: 'کالای دوم', qty: 3.5, note: '' }];
+  const csvText = CSV.toCSV(csvRows, [{ key: 'name', label: 'نام' }, { key: 'qty', label: 'تعداد' }, { key: 'note', label: 'توضیحات' }]);
+  ok('BOM در ابتدای CSV', csvText.charCodeAt(0) === 0xFEFF);
+  const csvBack = CSV.csvToObjects(csvText);
+  eq('round-trip تعداد ردیف', csvBack.length, 2);
+  eq('round-trip مقدار با کاما', csvBack[0]['نام'], 'کالا, ساده');
+  eq('round-trip نقل‌قول و خط جدید', csvBack[0]['توضیحات'], 'دارای "نقل‌قول"\nو خط جدید');
+  eq('تشخیص جداکننده ;', CSV.detectDelimiter('a;b;c\n1;2;3'), ';');
+  eq('normalizeValue عدد فارسی', CSV.normalizeValue('۱۲۵۰'), 1250);
+  eq('normalizeValue بولی', CSV.normalizeValue('بله'), true);
+  eq('flattenRows', Object.keys(CSV.flattenRows([{ a: { b: 1 } }])[0]).join(','), 'a.b');
+
+  /* ============ ۵. XML ============ */
+  section('XML — ساخت، تجزیه و صورتحساب');
+  const xmlData = { meta: { version: '1.0.0', count: 3, ratio: 1.5, flag: true, nothing: null }, items: [{ id: 'a', name: 'کالای <اول> & "دوم"', qty: 2 }, { id: 'b', name: 'خط\nجدید', qty: 3.5 }], note: '' };
+  const xmlText = XML.toXML(xmlData, 'test');
+  ok('اعلان XML', xmlText.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+  const xb = XML.parseXML(xmlText);
+  eq('XML رشته', xb.meta.version, '1.0.0');
+  eq('XML عدد صحیح', xb.meta.count, 3);
+  eq('XML اعشاری', xb.meta.ratio, 1.5);
+  eq('XML بولی', xb.meta.flag, true);
+  eq('XML null', xb.meta.nothing, null);
+  eq('XML آرایه', xb.items.length, 2);
+  eq('XML escape', xb.items[0].name, 'کالای <اول> & "دوم"');
+  eq('XML CDATA', xb.items[1].name, 'خط\nجدید');
+  eq('XML رشته خالی', xb.note, '');
+  const taxXml = XML.invoiceToTaxXML({ docNumber: 'F-1404-0001', date: '1404/07/16', taxUid: '123', items: [{ name: 'کالا', qty: 2, price: 1000, gross: 2000, net: 1900, vat: 190, taxRate: 10 }], calc: {} }, { seller: { name: 'فروشنده' }, buyer: { name: 'خریدار' } });
+  ok('XML صورتحساب', taxXml.includes('<Invoice>') && taxXml.includes('<Items>') && taxXml.includes('کالا'));
+  ok('XML گزارش', XML.reportToXML('گزارش فروش', [{ a: 1 }], 'sales').includes('<sales title="گزارش فروش"'));
+
+  /* ============ ۶. محاسبه فاکتور ============ */
+  section('محاسبه فاکتور');
+  N.setNumberSettings({ faDigits: false, currency: 'تومان', decimals: 0 });
+  db.init();
+  const c1 = costing.computeDoc([{ name: 'الف', qty: 2, price: 100000, taxRate: 10 }, { name: 'ب', qty: 1, price: 500000, taxRate: 10, discountPercent: 10 }], {});
+  eq('جمع ناخالص', c1.sumGross, 700000);
+  eq('تخفیف ردیف', c1.sumLineDiscount, 50000);
+  eq('جمع خالص', c1.totalNet, 650000);
+  eq('مالیات', c1.totalVat, 65000);
+  eq('قابل پرداخت', c1.total, 715000);
+  const c2 = costing.computeDoc([{ name: 'X', qty: 1, price: 1000000, taxRate: 10 }], { discountPercent: 5, extraCost: 50000, paid: 200000 });
+  eq('تخفیف کلی', c2.docDiscount, 50000);
+  eq('خالص پس از تخفیف', c2.totalNet, 950000);
+  eq('جمع با هزینه جانبی', c2.total, 1095000);
+  eq('مانده', c2.balance, 895000);
+  const c3 = costing.computeDoc([{ name: 'A', qty: 1, price: 333, taxRate: 0 }, { name: 'B', qty: 1, price: 333, taxRate: 0 }, { name: 'C', qty: 1, price: 334, taxRate: 0 }], { discountAmount: 100 });
+  eq('تسهیم: جمع ردیف‌ها = کل', c3.rows.reduce((a, r) => a + r.net, 0), c3.totalNet);
+  eq('جمع پس از تسهیم', c3.total, 900);
+  const c4 = costing.computeDoc([{ name: 'S', qty: 1, price: 1000, taxRate: 10 }], { vatEnabled: false });
+  eq('بدون مالیات', c4.total, 1000);
+  const c5 = costing.computeDoc([{ name: 'M', qty: 3, price: 10000, taxRate: 9 }, { name: 'N', qty: 2, price: 25000, taxRate: 0 }], {});
+  eq('مالیات ترکیبی', c5.totalVat, 2700);
+  eq('جمع ترکیبی', c5.total, 82700);
+  eq('میانگین موزون', costing.movingAverageCost(10, 100, 5, 130), 110);
+
+  /* ============ ۷. انبار ============ */
+  section('انبار و بهایابی');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  db.setSettings({ inventory: { blockOversell: false, warnOversell: false }, costing: { method: 'movingAverage' }, locale: { roundTo: 1 } });
+  db.cmd.add('warehouses', { id: 'w1', name: 'انبار اصلی', isDefault: true }, { silent: true });
+  db.cmd.add('warehouses', { id: 'w2', name: 'انبار دوم' }, { silent: true });
+  db.cmd.add('products', { id: 'g1', code: 'A1', name: 'کالای آزمون', unit: 'عدد', type: 'product', purchasePrice: 100, salePrice: 200, taxRate: 10 }, { silent: true });
+  inv.postMovement({ type: 'opening', date: '1404/01/01', productId: 'g1', warehouseId: 'w1', signed: true, qty: 10, unitCost: 100 });
+  eq('موجودی اولیه', inv.getStock('g1', 'w1').qty, 10);
+  inv.postMovement({ type: 'purchase', date: '1404/01/05', productId: 'g1', warehouseId: 'w1', signed: true, qty: 5, unitCost: 130 });
+  eq('میانگین موزون', inv.getStock('g1', 'w1').cost, 110);
+  eq('ارزش موجودی', inv.getStock('g1', 'w1').value, 1650);
+  inv.postMovement({ type: 'sale', date: '1404/01/10', productId: 'g1', warehouseId: 'w1', signed: true, qty: -7 });
+  eq('موجودی پس از فروش', inv.getStock('g1', 'w1').qty, 8);
+  eq('بها پس از فروش ثابت', inv.getStock('g1', 'w1').cost, 110);
+  inv.postMovement({ type: 'sale_return', date: '1404/01/12', productId: 'g1', warehouseId: 'w1', signed: true, qty: 2, unitCost: 110 });
+  eq('بازگشت کالا', inv.getStock('g1', 'w1').qty, 10);
+  eq('کاردکس', inv.kardex('g1').length, 4);
+  inv.transferStock({ date: '1404/01/20', productId: 'g1', fromWarehouseId: 'w1', toWarehouseId: 'w2', qty: 4 });
+  eq('انتقال: مبدأ', inv.getStock('g1', 'w1').qty, 6);
+  eq('انتقال: مقصد', inv.getStock('g1', 'w2').qty, 4);
+  eq('جمع دو انبار', inv.getStock('g1').qty, 10);
+  let err = ''; try { inv.transferStock({ date: '1404/01/21', productId: 'g1', fromWarehouseId: 'w2', toWarehouseId: 'w1', qty: 999 }); } catch (e) { err = e.message; }
+  ok('انتقال بیش از موجودی خطا می‌دهد', err.includes('موجودی انبار مبدأ'));
+  inv.applyStocktake({ date: '1404/01/25', warehouseId: 'w1', lines: [{ productId: 'g1', countedQty: 8 }] });
+  eq('انبارگردانی', inv.getStock('g1', 'w1').qty, 8);
+  const neg = inv.postMovement({ type: 'issue', date: '1404/01/26', productId: 'g1', warehouseId: 'w1', signed: true, qty: -100 });
+  inv.invalidate();
+  eq('بازسازی ایندکس', inv.getStock('g1', 'w1').qty, neg.balanceQty);
+
+  /* ============ ۸. اسناد ============ */
+  section('اسناد (فاکتور)');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  db.setSettings({ inventory: { blockOversell: false, warnOversell: true, defaultWarehouseId: 'w1' }, tax: { vatRate: 10, vatEnabled: true }, locale: { roundTo: 1 } });
+  db.cmd.add('warehouses', { id: 'w1', name: 'انبار اصلی', isDefault: true }, { silent: true });
+  db.cmd.add('parties', { id: 'c1', name: 'مشتری', type: 'customer' }, { silent: true });
+  db.cmd.add('parties', { id: 's1', name: 'تأمین‌کننده', type: 'supplier' }, { silent: true });
+  db.cmd.add('products', { id: 'g1', code: 'A1', name: 'کالا', unit: 'عدد', type: 'product', purchasePrice: 100000, salePrice: 150000, taxRate: 10 }, { silent: true });
+  db.cmd.add('products', { id: 'svc', code: 'SV', name: 'خدمات نصب', unit: 'خدمت', type: 'service', salePrice: 50000, taxRate: 10 }, { silent: true });
+  db.cmd.add('accounts', { id: 'a1', name: 'صندوق', type: 'cash', openingBalance: 0, isDefault: true }, { silent: true });
+
+  const buy = docs.saveDoc('purchase', { date: '1405/04/01', partyId: 's1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 20, price: 100000 }], paid: 1000000, paymentMethod: 'transfer', accountId: 'a1' }, { confirm: true }).doc;
+  eq('شماره فاکتور خرید', buy.docNumber, 'P-1405-0001');
+  eq('موجودی پس از خرید', inv.getStock('g1', 'w1').qty, 20);
+  eq('مبلغ کل خرید', buy.calc.total, 2200000);
+  eq('پرداخت خودکار خرید', db.query.where('finance', f => f.docId === buy.id).length, 1);
+  eq('مانده تأمین‌کننده', fin.partyBalance('s1'), -1200000);
+
+  const sale = docs.saveDoc('sale', { date: '1405/04/10', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 5, price: 150000 }, { productId: 'svc', qty: 1, price: 50000 }], discountPercent: 5, paid: 400000, paymentMethod: 'pos', accountId: 'a1' }, { confirm: true }).doc;
+  eq('شماره فاکتور فروش', sale.docNumber, 'F-1405-0001');
+  eq('خالص فروش', sale.calc.totalNet, 760000);
+  eq('مالیات فروش', sale.calc.totalVat, 76000);
+  eq('جمع فروش', sale.calc.total, 836000);
+  eq('خدمات از موجودی کسر نمی‌شود', inv.getStock('g1', 'w1').qty, 15);
+  eq('مانده مشتری', fin.partyBalance('c1'), 436000);
+
+  const ret = docs.saveDoc('sale_return', { date: '1405/04/15', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 2, price: 150000 }] }, { confirm: true }).doc;
+  eq('موجودی پس از مرجوعی', inv.getStock('g1', 'w1').qty, 17);
+  eq('مانده مشتری پس از مرجوعی', fin.partyBalance('c1'), 436000 - ret.calc.total);
+
+  const draft = docs.saveDoc('sale', { date: '1405/04/20', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 3, price: 150000 }] }).doc;
+  eq('پیش‌نویس اثر انباری ندارد', inv.getStock('g1', 'w1').qty, 17);
+  docs.confirmDoc(draft.id);
+  eq('تأیید پیش‌نویس', inv.getStock('g1', 'w1').qty, 14);
+  docs.cancelDoc(draft.id, 'آزمون');
+  eq('ابطال → بازگشت موجودی', inv.getStock('g1', 'w1').qty, 17);
+  eq('ابطال → حذف پرداخت خودکار', db.query.where('finance', f => f.docId === draft.id).length, 0);
+  const edited = docs.saveDoc('sale', { ...sale, items: [{ productId: 'g1', qty: 10, price: 150000 }], discountPercent: 0, paid: 0 }, { confirm: true }).doc;
+  eq('ویرایش سند تأییدشده', edited.calc.totalNet, 1500000);
+  eq('حفظ شماره سند', edited.docNumber, 'F-1405-0001');
+  eq('موجودی پس از ویرایش', inv.getStock('g1', 'w1').qty, 12);
+
+  db.setSettings({ inventory: { blockOversell: true } });
+  let blocked = '';
+  try { docs.saveDoc('sale', { date: '1405/04/25', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 9999, price: 150000 }] }, { confirm: true }); } catch (e) { blocked = e.message; }
+  ok('جلوگیری از فروش بیش از موجودی', blocked.includes('موجودی ناکافی'));
+  db.setSettings({ inventory: { blockOversell: false } });
+
+  const pro = docs.saveDoc('proforma', { date: '1405/04/26', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 1, price: 150000 }] }).doc;
+  eq('پیش‌فاکتور اثر انباری ندارد', inv.getStock('g1', 'w1').qty, 12);
+  const conv = docs.convertProforma(pro.id, '1405/04/27');
+  eq('تبدیل پیش‌فاکتور', conv.type, 'sale');
+  eq('پیش‌فاکتور باطل شد', db.repo.document(pro.id).status, 'cancelled');
+
+  /* ============ ۹. مالی ============ */
+  section('مالی');
+  onProgress && onProgress(group);
+  const r1 = fin.addFinance({ type: 'receipt', date: '1405/05/01', partyId: 'c1', amount: 500000, method: 'transfer', accountId: 'a1' });
+  ok('شماره خودکار رسید', !!r1.docNumber && r1.docNumber.startsWith('RCP'));
+  {
+    const d = db.query.where('documents', x => x.partyId === 'c1' && x.status === 'confirmed' && x.type !== 'proforma');
+    const sg = x => (x.type === 'sale' || x.type === 'purchase_return' ? 1 : -1);
+    const expected = d.reduce((a, x) => a + sg(x) * x.calc.total, 0)
+      - db.query.where('finance', f => f.partyId === 'c1' && f.type === 'receipt').reduce((a, f) => a + f.amount, 0)
+      + db.query.where('finance', f => f.partyId === 'c1' && f.type === 'payment').reduce((a, f) => a + f.amount, 0);
+    eq('مانده شخص = اسناد − دریافت + پرداخت', fin.partyBalance('c1'), expected);
+  }
+  fin.addFinance({ type: 'payment', date: '1405/05/02', partyId: 's1', amount: 700000, method: 'cheque' });
+  eq('مانده تأمین‌کننده پس از پرداخت', fin.partyBalance('s1'), -500000);
+  fin.addFinance({ type: 'expense', date: '1405/05/03', amount: 250000, category: 'rent', accountId: 'a1' });
+  let e1 = ''; try { fin.addFinance({ type: 'receipt', amount: 0, partyId: 'c1' }); } catch (e) { e1 = e.message; }
+  ok('مبلغ صفر رد می‌شود', e1.includes('بزرگ‌تر از صفر'));
+  let e2 = ''; try { fin.addFinance({ type: 'receipt', amount: 100 }); } catch (e) { e2 = e.message; }
+  ok('دریافت بدون طرف حساب رد می‌شود', e2.includes('طرف حساب'));
+  ok('گردش حساب', fin.partyStatement('c1').length >= 3);
+  ok('سن مطالبات', aging_ok(fin.agingReport({ type: 'customer' })));
+  fin.removeFinance(r1.id);
+  eq('حذف تراکنش', db.query.where('finance', f => f.id === r1.id).length, 0);
+  function aging_ok(a) { return Array.isArray(a) && a.every(x => Object.keys(x.buckets).length === 5); }
+
+  /* ============ ۱۰. تولید ============ */
+  section('تولید');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  db.setSettings({ inventory: { defaultWarehouseId: 'w1', blockOversell: false } });
+  db.cmd.add('warehouses', { id: 'w1', name: 'انبار مواد' }, { silent: true });
+  db.cmd.add('warehouses', { id: 'w2', name: 'انبار محصول' }, { silent: true });
+  db.cmd.add('products', { id: 'm1', code: 'M1', name: 'ماده یک', unit: 'عدد', type: 'consumable', purchasePrice: 1000 }, { silent: true });
+  db.cmd.add('products', { id: 'm2', code: 'M2', name: 'ماده دو', unit: 'عدد', type: 'consumable', purchasePrice: 2000 }, { silent: true });
+  db.cmd.add('products', { id: 'f1', code: 'F1', name: 'محصول', unit: 'عدد', type: 'product', salePrice: 9000, bom: [{ productId: 'm1', qty: 2 }, { productId: 'm2', qty: 1 }] }, { silent: true });
+  inv.postMovement({ type: 'opening', date: '1404/01/01', productId: 'm1', warehouseId: 'w1', signed: true, qty: 100, unitCost: 1000 });
+  inv.postMovement({ type: 'opening', date: '1404/01/01', productId: 'm2', warehouseId: 'w1', signed: true, qty: 60, unitCost: 2000 });
+  const o1 = prod.saveOrder({ date: '1404/03/01', productId: 'f1', qty: 10, warehouseId: 'w2', sourceWarehouseId: 'w1', labor: 5000, overhead: 3000 }, { confirm: true }).order;
+  eq('شماره برگه تولید', o1.orderNumber, 'WO-1404-0001');
+  eq('مصرف ماده یک', inv.getStock('m1', 'w1').qty, 80);
+  eq('بهای مواد', o1.materialCost, 40000);
+  eq('بهای تمام‌شده', o1.totalCost, 48000);
+  eq('بهای هر واحد', o1.unitCost, 4800);
+  eq('رسید محصول', inv.getStock('f1', 'w2').qty, 10);
+  const o2 = prod.saveOrder({ date: '1404/03/05', productId: 'f1', qty: 5, warehouseId: 'w2', sourceWarehouseId: 'w1', labor: 2000, overhead: 1000, scrapQty: 1 }, { confirm: true }).order;
+  eq('ضایعات کسر می‌شود', o2.outputQty, 4);
+  eq('بهای واحد با ضایعات', o2.unitCost, Math.round((20000 + 3000) / 4));
+  prod.cancelOrder(o2.id, 'آزمون');
+  eq('ابطال تولید → بازگشت مواد', inv.getStock('m1', 'w1').qty, 80);
+  eq('ابطال تولید → کسر محصول', inv.getStock('f1', 'w2').qty, 10);
+  const pre = prod.previewCost({ productId: 'f1', qty: 2, warehouseId: 'w2', sourceWarehouseId: 'w1', labor: 500, overhead: 300 });
+  eq('پیش‌نمایش بهای تولید', pre.totalCost, 2 * 2 * 1000 + 2 * 1 * 2000 + 800);
+
+  /* ============ ۱۱. گزارش‌ها ============ */
+  section('گزارش‌ها');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  db.setSettings({ locale: { roundTo: 1 }, tax: { vatRate: 10, vatEnabled: true }, inventory: { defaultWarehouseId: 'w1' } });
+  db.cmd.add('warehouses', { id: 'w1', name: 'انبار', isDefault: true }, { silent: true });
+  db.cmd.add('parties', { id: 'c1', name: 'مشتری', type: 'customer' }, { silent: true });
+  db.cmd.add('parties', { id: 's1', name: 'تأمین‌کننده', type: 'supplier' }, { silent: true });
+  db.cmd.add('categories', { id: 'cat1', name: 'دسته یک' }, { silent: true });
+  db.cmd.add('products', { id: 'g1', code: 'G1', name: 'کالا', unit: 'عدد', type: 'product', categoryId: 'cat1', purchasePrice: 1000, salePrice: 2000, taxRate: 10 }, { silent: true });
+  db.cmd.add('accounts', { id: 'a1', name: 'صندوق', type: 'cash', openingBalance: 100000, isDefault: true }, { silent: true });
+  docs.saveDoc('purchase', { date: '1405/05/01', partyId: 's1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 10, price: 1000 }], paid: 10000 }, { confirm: true });
+  docs.saveDoc('sale', { date: '1405/05/10', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 4, price: 2000 }], paid: 4000 }, { confirm: true });
+  docs.saveDoc('sale', { date: '1405/06/10', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'g1', qty: 3, price: 2200 }] }, { confirm: true });
+  fin.addFinance({ type: 'expense', date: '1405/06/20', amount: 1500, category: 'admin', accountId: 'a1' });
+
+  const p = rep.profitAndLoss({ from: '1405/01/01', to: '1405/12/29' });
+  eq('فروش ناخالص', p.grossSales, 14600);
+  eq('COGS', p.cogs, 7000);
+  eq('سود ناخالص', p.grossProfit, p.grossSales - 7000);
+  eq('سود خالص', p.netProfit, p.grossProfit - 1500);
+  const sr = rep.salesReport({ from: '1405/01/01', to: '1405/12/29', groupBy: 'month' });
+  eq('گروه‌بندی ماهانه', sr.rows.length, 2);
+  eq('جمع فروش گزارش', sr.totals.net, p.grossSales);
+  eq('گروه‌بندی بر اساس مشتری', rep.salesReport({ from: '1405/01/01', to: '1405/12/29', groupBy: 'party' }).rows.length, 1);
+  eq('گزارش خرید', rep.purchaseReport({ from: '1405/01/01', to: '1405/12/29' }).totals.net, 10000);
+  const ir = rep.inventoryReport({});
+  eq('موجودی گزارش', ir.totals.qty, 3);
+  eq('ارزش موجودی', ir.totals.value, 3000);
+  eq('سود بالقوه', ir.totals.potentialProfit, 3000);
+  eq('عملکرد کالا', rep.productPerformance({ from: '1405/01/01', to: '1405/12/29' }).rows[0].profit, p.grossSales - 7000);
+  eq('روند ماهانه', rep.monthlyTrend(12).length, 12);
+  ok('روند دارای فروش', rep.monthlyTrend(12).some(t => t.sale > 0));
+  eq('روند روزانه', rep.dailyTrend(7).length, 7);
+  const v = rep.vatSummary({ from: '1405/01/01', to: '1405/12/29' });
+  eq('مالیات فروش', v.salesVat, 1460);
+  eq('مالیات قابل پرداخت', v.payable, v.salesVat - 1000);
+  const cf = rep.cashFlow({ from: '1405/01/01', to: '1405/12/29' });
+  eq('گردش نقدی ورودی', cf.inflow, 4000);
+  eq('گردش نقدی خروجی', cf.outflow, 11500);
+  eq('مانده حساب', fin.accountBalance('a1'), 92500);
+  ok('KPI داشبورد', ['today', 'month', 'year', 'receivable', 'payable', 'inventory', 'cash', 'trend', 'daily'].every(k => k in rep.dashboardKPIs()));
+  ok('خلاصه دفتر کل', rep.generalLedgerSummary({ from: '1405/01/01', to: '1405/12/29' }).rows.some(r => r.label.includes('سود (زیان) خالص')));
+
+  /* ============ ۱۲. ذخیره‌سازی ============ */
+  section('ذخیره‌سازی و پشتیبان');
+  onProgress && onProgress(group);
+  const snap = db.exportAll();
+  ok('ساختار پشتیبان', snap.app === 'faktoryar' && !!snap.data.products);
+  const before = db.countAll();
+  db.resetAll();
+  eq('بازنشانی', db.countAll().documents, 0);
+  db.importAll(snap, 'replace');
+  eq('بازیابی اسناد', db.countAll().documents, before.documents);
+  const merged = db.importAll({ data: { products: { np: { id: 'np', name: 'جدید', updatedAt: new Date().toISOString() } } } }, 'merge');
+  eq('ادغام', merged.added, 1);
+  ok('پشتیبان داخلی چرخشی', (() => { for (let i = 0; i < 8; i++) storeMod.pushInternalBackup('تست', 5); return storeMod.listInternalBackups().length <= 5; })());
+  const bk = storeMod.listInternalBackups()[0].id;
+  db.cmd.add('products', { id: 'tmp_del', name: 'حذف‌شدنی' }, { silent: true });
+  storeMod.restoreInternalBackup(bk);
+  eq('بازیابی پشتیبان داخلی', db.query.find('products', 'tmp_del'), null);
+  ok('storageInfo', storeMod.storageInfo().appSize > 0);
+
+  /* ============ ۱۳. سناریوی یکپارچه ============ */
+  section('سناریوی یکپارچه');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  db.setSettings({ locale: { roundTo: 1 }, tax: { vatRate: 10, vatEnabled: true }, inventory: { defaultWarehouseId: 'wm' } });
+  db.cmd.add('warehouses', { id: 'wm', name: 'انبار مواد', isDefault: true }, { silent: true });
+  db.cmd.add('warehouses', { id: 'wf', name: 'انبار محصول' }, { silent: true });
+  db.cmd.add('parties', { id: 'sup', name: 'تأمین‌کننده', type: 'supplier' }, { silent: true });
+  db.cmd.add('parties', { id: 'cus', name: 'مشتری', type: 'customer' }, { silent: true });
+  db.cmd.add('accounts', { id: 'bank', name: 'بانک', type: 'bank', openingBalance: 5000000, isDefault: true }, { silent: true });
+  db.cmd.add('products', { id: 'wood', code: 'W1', name: 'چوب', unit: 'متر', type: 'consumable', purchasePrice: 50000, taxRate: 10 }, { silent: true });
+  db.cmd.add('products', { id: 'chair', code: 'C1', name: 'صندلی', unit: 'عدد', type: 'product', salePrice: 400000, taxRate: 10, bom: [{ productId: 'wood', qty: 3 }] }, { silent: true });
+  docs.saveDoc('purchase', { date: '1405/06/01', partyId: 'sup', warehouseId: 'wm', items: [{ productId: 'wood', qty: 100, price: 50000 }], paid: 5000000, accountId: 'bank' }, { confirm: true });
+  prod.saveOrder({ date: '1405/06/05', productId: 'chair', qty: 20, warehouseId: 'wf', sourceWarehouseId: 'wm', labor: 200000, overhead: 100000 }, { confirm: true });
+  eq('بهای هر صندلی', inv.getStock('chair', 'wf').cost, (20 * 3 * 50000 + 300000) / 20);
+  docs.saveDoc('sale', { date: '1405/06/10', partyId: 'cus', warehouseId: 'wf', items: [{ productId: 'chair', qty: 10, price: 400000 }], paid: 2000000, accountId: 'bank' }, { confirm: true });
+  docs.saveDoc('sale_return', { date: '1405/06/12', partyId: 'cus', warehouseId: 'wf', items: [{ productId: 'chair', qty: 2, price: 400000 }] }, { confirm: true });
+  fin.addFinance({ type: 'receipt', date: '1405/06/20', partyId: 'cus', amount: 1000000, method: 'transfer', accountId: 'bank' });
+  fin.addFinance({ type: 'expense', date: '1405/06/25', amount: 300000, category: 'selling', accountId: 'bank' });
+  const fp = rep.profitAndLoss({ from: '1405/06/01', to: '1405/06/29' });
+  eq('فروش خالص نهایی', fp.netSales, 3200000);
+  eq('COGS نهایی', fp.cogs, 8 * inv.getStock('chair', 'wf').cost);
+  eq('سود خالص نهایی', fp.netProfit, fp.grossProfit - 300000);
+  eq('مانده بانک', fin.accountBalance('bank'), 5000000 - 5000000 + 2000000 + 1000000 - 300000);
+  ok('گردش انبار ثبت شده', db.query.all('movements').length >= 5);
+
+  /* ============ ۱۴. داده نمونه ============ */
+  section('داده نمونه و سازگاری گزارش‌ها');
+  onProgress && onProgress(group);
+  storeMod.clearAll(); db.init();
+  const stats = seedMod.seed({ replace: true });
+  ok('داده نمونه ساخته شد', stats.products >= 20 && stats.documents >= 80);
+  const invRep = rep.inventoryReport({});
+  ok('ارزش موجودی مثبت', invRep.totals.value > 0);
+  ok('بدون موجودی منفی', invRep.rows.filter(r => r.qty < 0).length === 0, invRep.rows.filter(r => r.qty < 0).map(r => r.name).join(', '));
+  eq('جمع ارزش = جمع ردیف‌ها', invRep.totals.value, invRep.rows.reduce((a, r) => a + r.value, 0));
+  let sumParty = 0; for (const pty of db.repo.parties()) sumParty += fin.partyBalance(pty.id);
+  const ts = fin.totalsSummary();
+  eq('مطالبات − بدهی = جمع مانده اشخاص', ts.receivable - ts.payable, sumParty, 1);
+  const yr = J.yearRange(new Date());
+  const pnlS = rep.profitAndLoss({ from: yr.from, to: yr.to });
+  eq('سود ناخالص = خالص − COGS', pnlS.grossProfit, pnlS.netSales - pnlS.cogs);
+  eq('سود خالص = ناخالص − هزینه + درآمد', pnlS.netProfit, pnlS.grossProfit - pnlS.totalExpenses + pnlS.otherIncomeTotal);
+  ok('حاشیه سود معقول', pnlS.grossMargin > 0 && pnlS.grossMargin < 80);
+  eq('گزارش فروش = P&L', rep.salesReport({ from: yr.from, to: yr.to }).totals.net, pnlS.netSales);
+  const prS = rep.productionReport({ from: yr.from, to: yr.to });
+  eq('بهای تولید = مواد+دستمزد+سربار', prS.totals.totalCost, prS.totals.materialCost + prS.totals.labor + prS.totals.overhead);
+  const accs = fin.accountsSummary();
+  eq('جمع وجوه نقد', accs.reduce((a, x) => a + x.balance, 0), accs.reduce((a, x) => a + fin.accountBalance(x.id), 0), 1);
+  ok('حجم داده معقول', storeMod.storageInfo().appSize < 2 * 1024 * 1024);
+
+  // round-trip خروجی‌ها با داده نمونه
+  const snap2 = db.exportAll();
+  const xmlRound = XML.parseXML(XML.toXML(snap2, 'faktoryar'));
+  eq('XML round-trip محصولات', Object.keys(xmlRound.data.products).length, db.countAll().products);
+  const csvText2 = CSV.toCSV(io.TABLES.products.rows(), io.TABLES.products.columns);
+  eq('CSV round-trip محصولات', CSV.csvToObjects(csvText2).length, db.countAll().products);
+  db.resetAll(); db.importAll(snap2, 'replace');
+  eq('بازیابی JSON داده نمونه', rep.inventoryReport({}).totals.value, invRep.totals.value, 1);
+
+  onProgress && onProgress('done');
+  return { pass, fail, total: pass + fail, results, stats: { seed: stats, storage: storeMod.storageInfo() } };
+}
+
+export function getGroups(results) {
+  const map = new Map();
+  for (const r of results) {
+    if (!map.has(r.group)) map.set(r.group, []);
+    map.get(r.group).push(r);
+  }
+  return [...map.entries()].map(([name, items]) => ({ name, items, pass: items.filter(i => i.ok).length, fail: items.filter(i => !i.ok).length }));
+}
