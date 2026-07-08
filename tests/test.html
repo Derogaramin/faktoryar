@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فاکتوریار — آزمون‌های خودکار</title>
+<link rel="stylesheet" href="../vendor/vazirmatn.css">
+<style>
+  :root { --p:#2f6df6; --ok:#0ca678; --ng:#e03131; --bg:#f4f6fb; --card:#fff; --bd:#e4e8f1; --tx:#16202e; --mu:#77839a; }
+  [data-theme=dark] { --bg:#0d1117; --card:#151b24; --bd:#232c39; --tx:#e8edf6; --mu:#8794a8; }
+  * { box-sizing:border-box }
+  body { margin:0; padding:26px 16px; background:var(--bg); color:var(--tx);
+         font-family:'Vazirmatn',Tahoma,sans-serif; line-height:1.9; }
+  .wrap { max-width:1020px; margin:0 auto; }
+  header.top { background:linear-gradient(135deg,#2f6df6,#7048e8); color:#fff; border-radius:16px; padding:22px 24px; box-shadow:0 10px 30px rgba(47,109,246,.25); }
+  header.top h1 { margin:0; font-size:1.3rem }
+  header.top p { margin:6px 0 0; opacity:.9; font-size:.88rem }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:18px 0; }
+  button { font-family:inherit; font-size:.88rem; font-weight:700; padding:9px 18px; border-radius:10px; border:0; cursor:pointer; background:var(--p); color:#fff; }
+  button.gray { background:#6b7688 }
+  button.ghost { background:transparent; color:var(--tx); border:1px solid var(--bd) }
+  .progress { height:8px; background:var(--card); border:1px solid var(--bd); border-radius:99px; overflow:hidden; flex:1; min-width:180px }
+  .progress i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--p),var(--ok)); transition:width .3s }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px }
+  .kpi { background:var(--card); border:1px solid var(--bd); border-radius:14px; padding:14px 16px }
+  .kpi span { display:block; font-size:.74rem; color:var(--mu) }
+  .kpi b { font-size:1.35rem }
+  .kpi.ok b { color:var(--ok) } .kpi.ng b { color:var(--ng) }
+  details.group { background:var(--card); border:1px solid var(--bd); border-radius:13px; margin-bottom:10px; overflow:hidden }
+  details.group > summary { cursor:pointer; padding:12px 16px; font-weight:700; font-size:.93rem; list-style:none; display:flex; gap:10px; align-items:center; }
+  details.group > summary::-webkit-details-marker { display:none }
+  .pill { margin-inline-start:auto; display:flex; gap:6px }
+  .pill span { font-size:.72rem; padding:2px 9px; border-radius:99px; background:#eef7f3; color:var(--ok) }
+  .pill span.f { background:#fdecec; color:var(--ng) }
+  .case { display:flex; gap:10px; align-items:baseline; padding:6px 16px; border-top:1px solid var(--bd); font-size:.84rem }
+  .case .m { font-weight:700; flex:0 0 20px; text-align:center }
+  .case.p .m { color:var(--ok) } .case.f .m { color:var(--ng) }
+  .case .msg { color:var(--ng); font-size:.76rem; margin-inline-start:auto; direction:ltr; text-align:left; max-width:45% }
+  .empty { background:var(--card); border:1px dashed var(--bd); border-radius:13px; padding:36px; text-align:center; color:var(--mu) }
+  .log { background:#0f141c; color:#c8d3e0; border-radius:12px; padding:14px 16px; font-size:.76rem; max-height:220px; overflow:auto; direction:ltr; text-align:left; white-space:pre-wrap; margin-top:14px; font-family:ui-monospace,Menlo,Consolas,monospace }
+  a { color:var(--p) }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>🧪 آزمون‌های خودکار فاکتوریار</h1>
+    <p>سنجش صحت تقویم شمسی، محاسبات مالی، بهایابی انبار، تولید، گزارش‌ها، ورود/خروج داده و سازگاری داده نمونه</p>
+  </header>
+
+  <div class="bar">
+    <button id="run">اجرای آزمون‌ها</button>
+    <button id="seed" class="gray">بارگذاری داده نمونه در این مرورگر</button>
+    <button id="theme" class="ghost">تغییر تم</button>
+    <div class="progress"><i id="bar"></i></div>
+    <a href="../index.html"><button class="ghost">بازگشت به برنامه</button></a>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div id="out"><div class="empty">برای شروع، دکمه «اجرای آزمون‌ها» را بزنید.<br><small>اجرای آزمون‌ها داده‌های این مرورگر را بازنشانی می‌کند (در پایان، داده نمونه بارگذاری می‌شود).</small></div></div>
+  <div class="log" id="log" hidden></div>
+</div>
+
+<script type="module">
+import { runAll, getGroups } from './core-tests.js';
+
+const out = document.getElementById('out');
+const cards = document.getElementById('cards');
+const bar = document.getElementById('bar');
+const logBox = document.getElementById('log');
+const logs = [];
+const origLog = console.log, origErr = console.error, origWarn = console.warn;
+console.log = (...a) => { logs.push(a.map(String).join(' ')); origLog(...a); };
+console.error = (...a) => { logs.push('ERROR: ' + a.map(String).join(' ')); origErr(...a); };
+console.warn = (...a) => { logs.push('WARN: ' + a.map(String).join(' ')); origWarn(...a); };
+
+document.getElementById('theme').onclick = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+};
+
+document.getElementById('seed').onclick = async () => {
+  const db = await import('../assets/js/data/db.js');
+  const seed = await import('../assets/js/data/seed.js');
+  db.init();
+  const s = seed.seed({ replace: true });
+  alert('داده نمونه بارگذاری شد:\n' + Object.entries(s).map(([k, v]) => `${k}: ${v}`).join('\n') + '\n\nاکنون می‌توانید به برنامه بروید.');
+};
+
+document.getElementById('run').onclick = async () => {
+  out.innerHTML = '<div class="empty">در حال اجرای آزمون‌ها…</div>';
+  bar.style.width = '5%';
+  logs.length = 0;
+  const t0 = performance.now();
+  let res;
+  try {
+    res = await runAll((g) => { bar.style.width = Math.min(95, parseFloat(bar.style.width) + 7) + '%'; });
+  } catch (e) {
+    out.innerHTML = `<div class="empty" style="color:var(--ng)">خطای غیرمنتظره در اجرای آزمون‌ها:<br><b>${e.message}</b><br><pre style="direction:ltr;text-align:left">${String(e.stack).slice(0, 1200)}</pre></div>`;
+    return;
+  }
+  const ms = Math.round(performance.now() - t0);
+  bar.style.width = '100%';
+
+  cards.innerHTML = `
+    <div class="kpi"><span>کل آزمون‌ها</span><b>${res.total}</b></div>
+    <div class="kpi ok"><span>موفق</span><b>${res.pass}</b></div>
+    <div class="kpi ng"><span>ناموفق</span><b>${res.fail}</b></div>
+    <div class="kpi"><span>زمان اجرا</span><b>${(ms / 1000).toFixed(2)} ثانیه</b></div>
+    <div class="kpi"><span>حجم داده نمونه</span><b>${res.stats.storage.appSizeText}</b></div>`;
+
+  const groups = getGroups(res.results);
+  out.innerHTML = groups.map(g => `
+    <details class="group" ${g.fail ? 'open' : ''}>
+      <summary>
+        <span>${g.fail ? '❌' : '✅'}</span>
+        <span>${g.name}</span>
+        <span class="pill"><span>${g.pass} موفق</span>${g.fail ? `<span class="f">${g.fail} ناموفق</span>` : ''}</span>
+      </summary>
+      ${g.items.map(i => `<div class="case ${i.ok ? 'p' : 'f'}"><span class="m">${i.ok ? '✓' : '✗'}</span><span>${i.name}</span>${i.message ? `<span class="msg">${i.message}</span>` : ''}</div>`).join('')}
+    </details>`).join('');
+
+  logBox.hidden = false;
+  logBox.textContent = logs.join('\n') || '(بدون خروجی کنسول)';
+
+  // بارگذاری داده نمونه برای استفاده کاربر
+  try {
+    const db = await import('../assets/js/data/db.js');
+    db.init();
+  } catch {}
+};
+</script>
+</body>
+</html>
