@@ -195,6 +195,34 @@ export function initAuth() {
   document.addEventListener('user-changed', () => startIdleWatch());
 }
 
+/**
+ * درخواست PIN از کاربر با یک مودال کوچک (Promise<boolean>).
+ * اگر کاربر pinHash نداشته باشد، بلافاصله true برمی‌گرداند (بدون پرسش).
+ * این تابع برای استفاده در چندین نقطه (showUserMenu، showLogin، ...) استخراج شده
+ * تا یک منبع واحد برای احراز هویت محلی پیش از تعویض کاربر داشته باشیم (رفع V-02).
+ */
+export function promptPin(user) {
+  return new Promise(resolve => {
+    if (!user || !user.pinHash) { resolve(true); return; }
+    const inp = h('input.inp', { type: 'password', placeholder: 'رمز عبور / PIN', autocomplete: 'current-password' });
+    const pm = modal({
+      title: `رمز عبور — ${E(user.name)}`, size: 'sm',
+      content: h('div.field', {}, [h('label', { text: 'رمز عبور' }), inp]),
+      footer: [
+        btn('بازگشت', { variant: 'ghost', onClick: () => { pm.close(); resolve(false); } }),
+        btn('ورود', { variant: 'primary', icon: 'lock', onClick: check }),
+      ],
+      onClose: () => resolve(false),
+    });
+    function check() {
+      if (verifyPin(String(inp.value), user.id, user.pinHash)) { pm.close(); resolve(true); }
+      else { notify.error('رمز عبور نادرست است'); inp.value = ''; inp.focus(); }
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    setTimeout(() => inp.focus(), 90);
+  });
+}
+
 /** منوی کاربر (کلیک روی تراشه کاربر در نوار بالا) */
 export function showUserMenu(anchor) {
   const u = currentUser();
@@ -215,7 +243,14 @@ export function showUserMenu(anchor) {
       const b = h(`button.login-user${u && u.id === x.id ? '.current' : ''}`, { type: 'button' });
       b.innerHTML = `<span class="lu-avatar">${icon('user', 16)}</span>
         <span class="lu-body"><b>${E(x.name)}</b><small>${E(USER_ROLES[x.role]?.label || x.role)}</small></span>`;
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
+        // رفع V-02: پیش از تعویض کاربر، PIN پرسیده می‌شود. پیش از این، هر کسی
+        // که به رابط دسترسی داشت می‌توانست بدون احراز هویت به هر کاربری (از جمله
+        // admin) سوییچ کند. اکنون promptPin این خلأ را پر می‌کند.
+        if (x.id !== (u && u.id)) {
+          const ok = await promptPin(x);
+          if (!ok) { m.close(); return; }
+        }
         m.close();
         setSettings({ security: { activeUserId: x.id } });
         log('تغییر کاربر', 'users', x.id, x.name);
