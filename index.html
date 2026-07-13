@@ -8,7 +8,14 @@
 <meta name="color-scheme" content="light dark">
 <title>فاکتوریار — سامانه حسابداری خرید، فروش، تولید و انبار</title>
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6df6'/%3E%3Cpath d='M16 46V20a4 4 0 0 1 4-4h16l12 12v18a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4z' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M36 16v12h12M24 34h12M24 42h18' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="assets/icons/favicon.png" type="image/png">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="فاکتوریار">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="فاکتوریار">
 
 <link rel="stylesheet" href="vendor/vazirmatn.css">
 <link rel="stylesheet" href="assets/css/style.css">
@@ -45,5 +52,30 @@
 <div id="app" aria-hidden="false"></div>
 
 <script type="module" src="assets/js/app.js"></script>
+
+<script>
+/* ثبت Service Worker فقط روی http(s) — در file:// کار نمی‌کند */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js', { scope: './' })
+      .then(function (reg) {
+        reg.addEventListener('updatefound', function () {
+          var w = reg.installing;
+          if (!w) return;
+          w.addEventListener('statechange', function () {
+            if (w.state === 'installed' && navigator.serviceWorker.controller) {
+              var el = document.createElement('div');
+              el.className = 'sw-update';
+              el.innerHTML = '<span>نسخه جدید فاکتوریار آماده است.</span>' +
+                '<button type="button" onclick="location.reload()">بارگذاری مجدد</button>';
+              document.body.appendChild(el);
+            }
+          });
+        });
+      })
+      .catch(function (e) { console.warn('ثبت Service Worker ناموفق بود:', e); });
+  });
+}
+</script>
 </body>
 </html>
