@@ -4,7 +4,7 @@
 import { getDB, touch, saveNow, load, setDB, clearAll, migrate } from './store.js';
 import { uid, clone, sortBy } from '../utils/helpers.js';
 import { toJalali, pad, parseJalali } from '../utils/jalaali.js';
-import { DEFAULT_SETTINGS, DOC_TYPES } from './defaults.js';
+import { DEFAULT_SETTINGS } from './defaults.js';
 
 const handlers = new Map();
 
