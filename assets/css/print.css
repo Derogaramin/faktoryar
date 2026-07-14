@@ -221,3 +221,34 @@ table.sums tr.due td { background: #fff4f4 !important; color: #b02020 !important
 /* RTL در چاپ */
 .rtl-doc { direction: rtl; text-align: right; }
 .rtl-doc table.sums td.n { text-align: left; }
+
+/* ---------- بارکد و نسخه‌های متعدد ---------- */
+.inv-barcode {
+  display: flex; justify-content: center; align-items: center;
+  margin-top: 6px; padding-top: 5px; border-top: 1px dotted #c8cfdb;
+  color: #10161f;
+}
+.inv-barcode svg { display: block; max-width: 100%; }
+.inv-barcode .bc-text, .inv-barcode text { font-size: 8.4px; letter-spacing: .5px; }
+
+.copy-badge {
+  position: absolute; top: 8mm; inset-inline-start: 8mm;
+  border: 1.3px solid #1b2430; border-radius: 4px; padding: 2px 9px;
+  font-size: 9.4px; font-weight: 800; color: #1b2430; background: #fff;
+  z-index: 6;
+}
+.copies > .sheet { page-break-after: always; margin-bottom: 0; }
+.copies > .sheet:last-child { page-break-after: auto; }
+
+/* برچسب کالا (چاپ کوچک برای قفسه/بسته‌بندی) */
+.label-sheet { padding: 4mm; }
+.label-box {
+  display: inline-block; border: 1px dashed #b6bdca; border-radius: 4px;
+  padding: 5px 8px; margin: 2mm; text-align: center; vertical-align: top;
+  page-break-inside: avoid; min-width: 46mm;
+}
+.label-box .lb-name { font-size: 10px; font-weight: 800; margin-bottom: 2px; }
+.label-box .lb-meta { font-size: 8.4px; color: #525c6c; }
+.label-box .bc-wrap { display: block; margin-top: 4px; }
+
+.label-grid { display: flex; flex-wrap: wrap; gap: 0; }
