@@ -177,13 +177,42 @@ export const ACCOUNT_TYPES = {
   other: 'سایر',
 };
 
-/** سطوح دسترسی هر بخش بر اساس نقش */
+/** سطوح دسترسی هر نقش (کلیدهای منطقی) */
 export const PERMISSIONS = {
   admin: ['*'],
-  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'reports', 'warehouse:view', 'products', 'parties', 'settings:view', 'data'],
-  warehouse: ['dashboard', 'warehouse', 'products:view', 'parties:view', 'reports:inventory'],
-  sales: ['dashboard', 'sales', 'parties', 'products:view', 'reports:sales'],
+  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'settings:view'],
+  warehouse: ['dashboard', 'inventory', 'stock', 'stocktake', 'products:view', 'production:view', 'reports:inventory'],
+  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view'],
   viewer: ['dashboard', 'reports'],
+};
+
+/**
+ * نگاشت مسیر (route) → کلید دسترسی
+ * اگر مسیری در این جدول نباشد، دسترسی آزاد است (برای مدیر همیشه مجاز).
+ */
+export const ROUTE_PERMISSIONS = {
+  dashboard: 'dashboard',
+
+  sale: 'sales', sale_return: 'sales', proforma: 'sales', 'doc-form': 'sales',
+  customers: 'customers',
+
+  purchase: 'purchases', purchase_return: 'purchases', suppliers: 'purchases',
+
+  inventory: 'inventory', movements: 'inventory',
+  'stock-ops': 'stock', stocktake: 'stocktake', warehouses: 'inventory',
+
+  production: 'production', bom: 'production',
+
+  finance: 'finance', expenses: 'finance', accounts: 'finance',
+
+  'report-pnl': 'reports', 'report-sales': 'reports', 'report-purchases': 'reports',
+  'report-inventory': 'reports', 'report-accounts': 'reports', 'report-products': 'reports',
+  'report-vat': 'reports', 'report-cash': 'reports', 'report-production': 'reports',
+
+  products: 'products', categories: 'products', parties: 'parties',
+
+  settings: 'settings', data: 'data', users: 'users', logs: 'logs',
+  guide: 'guide', about: 'guide',
 };
 
 export const STORAGE_LIMIT_MB = 5;
