@@ -3,7 +3,7 @@
  * تنها ماژولی که مستقیماً به localStorage دسترسی دارد.
  */
 import { DEFAULT_SETTINGS } from './defaults.js';
-import { clone, sizeOf, humanSize, compact } from '../utils/helpers.js';
+import { clone, sizeOf, humanSize } from '../utils/helpers.js';
 
 export const APP_VERSION = '1.0.0';
 export const STORAGE_KEY = 'faktoryar_db_v1';
