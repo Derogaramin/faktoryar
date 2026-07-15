@@ -2,9 +2,9 @@
  * فاکتوریار — موتور اسناد (فاکتور فروش/خرید، مرجوعی، پیش‌فاکتور)
  * چرخه حیات: پیش‌نویس → تأیید (ثبت گردش انبار و مالی) → ویرایش/ابطال (برگشت گردش)
  */
-import { query, cmd, touch, emit, repo, settings, nextDocNumber, releaseDocNumber, log, on } from '../data/db.js';
+import { query, cmd, touch, emit, repo, settings, nextDocNumber, log } from '../data/db.js';
 import { uid, clone, compact } from '../utils/helpers.js';
-import { toNumber, round } from '../utils/numbers.js';
+import { toNumber } from '../utils/numbers.js';
 import { jFormat, parseJalali } from '../utils/jalaali.js';
 import { computeDoc, normalizeItem } from './costing.js';
 import { postMovements, unpostByRef, getStock, unitCost, ensureIndex } from './inventory.js';
