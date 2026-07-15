@@ -5,14 +5,12 @@
  */
 import { getDB, setDB, query, cmd, touch, emit, setSettings, log } from '../data/db.js';
 import { defaultDB } from './store.js';
-import { uid } from '../utils/helpers.js';
 import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, toJalali, pad, jalaliToDate } from '../utils/jalaali.js';
 import { postMovement, getStock, manualMovement, transferStock } from '../domain/inventory.js';
 import { saveDoc } from '../domain/documents.js';
 import { addFinance } from '../domain/finance.js';
 import { saveOrder } from '../domain/production.js';
-import { DEFAULT_SETTINGS } from './defaults.js';
 
 /* --------- تولیدکننده اعداد شبه‌تصادفی قطعی --------- */
 function mulberry32(seed) {
