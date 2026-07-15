@@ -3,8 +3,8 @@
  * اصل طراحی: «گردش کالا» (movements) تنها منبع حقیقت موجودی و بهاست.
  * هر موجودی/بها با جمع جبری گردش‌ها و آخرین مانده محاسبه می‌شود (append-only).
  */
-import { getDB, query, cmd, touch, emit, on, repo, settings, setInventoryInvalidator } from '../data/db.js';
-import { uid, clone } from '../utils/helpers.js';
+import { query, cmd, touch, emit, on, repo, setInventoryInvalidator } from '../data/db.js';
+import { uid } from '../utils/helpers.js';
 import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, jalaliToDate } from '../utils/jalaali.js';
 import { movingAverageCost } from './costing.js';
