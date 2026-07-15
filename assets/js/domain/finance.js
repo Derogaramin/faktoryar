@@ -4,7 +4,7 @@
 import { query, cmd, touch, emit, repo, settings, log, nextDocNumber } from '../data/db.js';
 import { uid } from '../utils/helpers.js';
 import { toNumber, round, safeDiv } from '../utils/numbers.js';
-import { jFormat, jalaliToDate, daysBetween, parseJalali } from '../utils/jalaali.js';
+import { jFormat, daysBetween, parseJalali } from '../utils/jalaali.js';
 import { FINANCE_TYPES, EXPENSE_CATEGORIES } from '../data/defaults.js';
 
 /* ---------------- ثبت تراکنش مالی ---------------- */
