@@ -1,10 +1,10 @@
 /**
  * فاکتوریار — موتور گزارش‌گیری (سود و زیان، خرید/فروش، موجودی، اشخاص، تولید، نقدینگی)
  */
-import { query, repo, settings } from '../data/db.js';
+import { query, repo } from '../data/db.js';
 import { toNumber, round, safeDiv, sum } from '../utils/numbers.js';
-import { parseJalali, monthKey, lastMonths, jMonthLabel, jalaliToDate, daysBetween, eachDay, J_MONTHS, pad, monthRange, yearRange, jFormat } from '../utils/jalaali.js';
-import { MOVEMENT_TYPES, EXPENSE_CATEGORIES, INCOME_CATEGORIES, DOC_TYPES } from '../data/defaults.js';
+import { parseJalali, monthKey, lastMonths, jMonthLabel, jalaliToDate, eachDay, pad, monthRange, yearRange, jFormat } from '../utils/jalaali.js';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, DOC_TYPES } from '../data/defaults.js';
 import { getStock, unitCost, inventoryList, totalInventoryValue, movements as getMovements } from '../domain/inventory.js';
 import { partyBalance, agingReport, cashFlow, vatSummary, totalsSummary, accountBalance, partiesWithBalance, partyStatement } from '../domain/finance.js';
 
