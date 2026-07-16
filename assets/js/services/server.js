@@ -4,7 +4,6 @@
  */
 import { getDB, query, settings, setSettings, log, touch } from '../data/db.js';
 import { exportAll, importAll } from './io.js';
-import { clone } from '../utils/helpers.js';
 
 const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'users'];
 
