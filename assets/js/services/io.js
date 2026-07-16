@@ -1,13 +1,13 @@
 /**
  * فاکتوریار — سرویس ورود/خروج داده (JSON, CSV, XLSX, XML) + پشتیبان‌گیری
  */
-import { getDB, setDB, exportAll, importAll, repo, query, cmd, touch, emit, settings, countAll, log } from '../data/db.js';
+import { getDB, exportAll, importAll, repo, query, cmd, touch, emit, settings, log } from '../data/db.js';
 import { pushInternalBackup, listInternalBackups, restoreInternalBackup, storageInfo } from '../data/store.js';
 import { toCSV, parseCSV, csvToObjects, autoColumns, flattenRows, normalizeValue } from '../utils/csv.js';
 import { toXML, parseXML, reportToXML, invoiceToTaxXML } from '../utils/xml.js';
-import { downloadJSON, downloadCSV, downloadXML, downloadText, stamp, pickFile, readJSONFile } from '../utils/files.js';
-import { toNumber, round } from '../utils/numbers.js';
-import { uid, clone } from '../utils/helpers.js';
+import { downloadJSON, downloadCSV, downloadXML, stamp, pickFile, readJSONFile } from '../utils/files.js';
+import { toNumber } from '../utils/numbers.js';
+import { uid } from '../utils/helpers.js';
 
 /* ---------------- تعریف ساختار خروجی‌ها ---------------- */
 
