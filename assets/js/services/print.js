@@ -4,12 +4,12 @@
  *           ۲) دانلود مستقیم PDF با html2canvas + jsPDF
  */
 import { settings, repo, query } from '../data/db.js';
-import { money, num, qty as qtyFmt, toFa, numberToWords, toNumber, round } from '../utils/numbers.js';
-import { jFormatLong, jFormat, jalaliToDate, jWeekDay, parseJalali } from '../utils/jalaali.js';
+import { money, num, qty as qtyFmt, toFa, numberToWords, toNumber } from '../utils/numbers.js';
+import { jFormat, jalaliToDate } from '../utils/jalaali.js';
 import { escapeHtml, taxUid } from '../utils/helpers.js';
-import { DOC_TYPES, PAYMENT_METHODS } from '../data/defaults.js';
-import { getStock } from '../domain/inventory.js';
+import { DOC_TYPES, PAYMENT_METHODS, MOVEMENT_TYPES } from '../data/defaults.js';
 import { docPayments } from '../domain/documents.js';
+import { barcodeSVG } from '../utils/barcode.js';
 
 const E = escapeHtml;
 
@@ -85,8 +85,9 @@ export function invoiceHTML(doc, opts = {}) {
         <tr><th>تاریخ</th><td>${L(E(doc.date || ''))}</td></tr>
         ${doc.dueDate ? `<tr><th>سررسید</th><td>${L(E(doc.dueDate))}</td></tr>` : ''}
         <tr><th>تاریخ میلادی</th><td>${E(gregorianOf(doc.date))}</td></tr>
-        ${p.showBarcode && doc.taxUid ? `<tr><th>شناسه یکتا</th><td class="mono small">${E(doc.taxUid)}</td></tr>` : ''}
+        ${doc.taxUid ? `<tr><th>شناسه یکتا</th><td class="mono small" dir="ltr">${E(doc.taxUid)}</td></tr>` : ''}
       </table>
+      ${p.showBarcode && doc.taxUid ? `<div class="inv-barcode">${barcodeSVG(doc.taxUid, { module: 1.15, height: 34 })}</div>` : ''}
     </div>
   </div>`;
 
@@ -179,9 +180,18 @@ export function invoiceHTML(doc, opts = {}) {
     <span>نرم‌افزار: <b>فاکتوریار</b></span>
   </div>`;
 
-  return `<div class="sheet rtl-doc" data-paper="${E(paperKey(paperClass))}" dir="rtl">
+  const copies = Math.max(1, Number(opts.copies || p.copies || 1));
+  const copyTitles = opts.copyTitles && opts.copyTitles.length ? opts.copyTitles : ['نسخه فروشنده', 'نسخه خریدار', 'نسخه انبار', 'نسخه بایگانی'];
+
+  /** ساخت یک برگه کامل */
+  function buildSheet(copyIndex) {
+    const badge = copies > 1
+      ? `<div class="copy-badge">${E(copyTitles[copyIndex] || ('نسخه ' + (copyIndex + 1)))}</div>`
+      : '';
+    return `<div class="sheet rtl-doc" data-paper="${E(paperKey(paperClass))}" dir="rtl">
     ${doc.status === 'cancelled' ? '<div class="watermark">باطل‌شده</div>' : ''}
     ${doc.status === 'draft' ? '<div class="watermark light">پیش‌نویس</div>' : ''}
+    ${badge}
     ${header}
     ${parties}
     ${table}
@@ -190,6 +200,12 @@ export function invoiceHTML(doc, opts = {}) {
     ${p.showSignature ? signatures : ''}
     ${meta}
   </div>`;
+  }
+
+  if (copies === 1) return buildSheet(0);
+  const all = [];
+  for (let i = 0; i < copies; i++) all.push(buildSheet(i));
+  return `<div class="copies">${all.join('')}</div>`;
 }
 
 /* ================= قالب‌های عمومی ================= */
@@ -294,17 +310,63 @@ export function productionHTML(order) {
 }
 
 export function stockMovementHTML(movement, product) {
+  const st = settings();
   const isIn = toNumber(movement.qty) > 0;
+  const before = toNumber(movement.balanceQty) - toNumber(movement.qty);
   return genericDocHTML(isIn ? 'رسید انبار' : 'حواله انبار', {
+    subtitle: `${product ? product.name : '—'} • ${repo.warehouseName(movement.warehouseId)}`,
     info: [
-      ['تاریخ', L(E(movement.date))], ['انبار', E(repo.warehouseName(movement.warehouseId))],
-      ['کالا', E(product ? product.name : '—')], ['کد کالا', L(E(product ? product.code : ''))],
-      ['مقدار', Q(Math.abs(toNumber(movement.qty))) + ' ' + E(product ? product.unit : '')],
-      ['بهای واحد', M(movement.unitCost, true)], ['مبلغ کل', M(movement.amount, true)],
-      ['مانده پس از عملیات', Q(movement.balanceQty)], ['شرح', E(movement.note || '—')],
+      ['تاریخ', L(E(movement.date))],
+      ['نوع گردش', E((MOVEMENT_TYPES[movement.type] || {}).label || movement.type)],
+      ['انبار', E(repo.warehouseName(movement.warehouseId))],
+      ['کد کالا', L(E(product ? product.code || '—' : '—'))],
+      ['واحد', E(product ? product.unit || '—' : '—')],
+      ['بهای واحد', M(movement.unitCost, true)],
+      ['شماره مرجع', L(E(movement.refNumber || '—'))],
+      ['زمان ثبت', E(movement.ts ? jFormat(new Date(movement.ts), true) : '—')],
     ],
+    columns: [
+      { label: 'شرح', align: 'left', value: () => E(product ? product.name : '—') },
+      { label: 'موجودی پیش از عملیات', align: 'right', value: () => Q(before) },
+      { label: isIn ? 'مقدار ورود' : 'مقدار خروج', align: 'right', value: () => Q(Math.abs(toNumber(movement.qty))) },
+      { label: 'موجودی پس از عملیات', align: 'right', value: () => `<b>${Q(movement.balanceQty)}</b>` },
+      { label: 'بهای واحد', align: 'right', value: () => M(movement.unitCost, true) },
+      { label: 'ارزش کل', align: 'right', value: () => `<b>${M(movement.amount, true)}</b>` },
+    ],
+    rows: [{}],
+    footer: movement.note ? `شرح: ${E(movement.note)}` : '',
     sign: true,
+    paper: st.print.paper === '80mm' ? 'A5' : 'A5',
   });
+}
+
+/** برچسب کالا (برای چاپ روی بسته‌بندی/قفسه) با بارکد */
+export function productLabelsHTML(products, { copies = 1 } = {}) {
+  const st = settings();
+  const boxes = [];
+  for (const p of products) {
+    const code = p.barcode || p.code || '';
+    for (let i = 0; i < copies; i++) {
+      boxes.push(`<div class="label-box">
+        <div class="lb-name">${E(p.name || '')}</div>
+        <div class="lb-meta">${E(st.company.name || '')}${p.salePrice ? ' • ' + M(p.salePrice, true) : ''}</div>
+        ${code ? barcodeSVG(code, { module: 1.1, height: 30 }) : ''}
+      </div>`);
+    }
+  }
+  return `<div class="sheet rtl-doc label-sheet" data-paper="${E(paperKey(st.print.paper || 'A4'))}" dir="rtl">
+    <div class="rep-head" style="grid-template-columns:1fr auto">
+      <div><h1>${E(st.company.name)}</h1><div class="rep-title">برچسب کالا</div></div>
+      <div class="rep-date small mut">تاریخ چاپ: ${L(jFormat(new Date(), true))}</div>
+    </div>
+    <div class="label-grid">${boxes.join('') || '<div class="mut">کالایی انتخاب نشده است</div>'}</div>
+  </div>`;
+}
+
+export function printProductLabels(ids, copies = 1) {
+  const products = ids.map(id => repo.product(id)).filter(Boolean);
+  if (!products.length) return;
+  preview(productLabelsHTML(products, { copies }), { title: 'برچسب کالا' });
 }
 
 /* ================= چاپ و PDF ================= */
