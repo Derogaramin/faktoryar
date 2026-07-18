@@ -3,7 +3,7 @@
  */
 import { h, append, el, clear, icon, options, escapeHtml } from '../utils/dom.js';
 import { money, num, toFa, getNumberSettings, toNumber } from '../utils/numbers.js';
-import { jFormat, todayJ, pad, calendarGrid, WEEK_DAYS_SHORT, J_MONTHS, jMonthLength, parseJalali } from '../utils/jalaali.js';
+import { jFormat, todayJ, pad, calendarGrid, WEEK_DAYS_SHORT, J_MONTHS, parseJalali } from '../utils/jalaali.js';
 import { debounce } from '../utils/helpers.js';
 
 const L = v => getNumberSettings().faDigits ? toFa(v) : String(v);
