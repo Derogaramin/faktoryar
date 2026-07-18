@@ -3,12 +3,11 @@
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
 import { card, btn, pageHeader, L } from '../ui/components.js';
-import { navigate, listRoutes } from '../router.js';
+import { navigate } from '../router.js';
 import { NAV } from '../ui/layout.js';
 import { APP_VERSION } from '../data/store.js';
 import { settings, countAll } from '../data/db.js';
 import { storageInfo } from '../data/store.js';
-import { money } from '../utils/numbers.js';
 
 const E = escapeHtml;
 
