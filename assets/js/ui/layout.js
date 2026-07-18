@@ -2,15 +2,16 @@
  * فاکتوریار — پوسته برنامه: نوار کناری، هدر، جست‌وجوی سراسری، میان‌برها
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, repo, query, on } from '../data/db.js';
-import { toggleTheme, currentMode, ACCENTS } from './theme.js';
+import { settings, repo, query } from '../data/db.js';
+import { toggleTheme, currentMode } from './theme.js';
 import { navigate, getRoute } from '../router.js';
 import { modal, btn, notify, L } from './components.js';
-import { money, toFa, getNumberSettings } from '../utils/numbers.js';
+import { money } from '../utils/numbers.js';
 import { jFormatLong, jWeekDay, jFormat } from '../utils/jalaali.js';
 import { syncState, testConnection, sync } from '../services/server.js';
 import { storageInfo } from '../data/store.js';
 import { getStock } from '../domain/inventory.js';
+import { canRoute, currentUser } from './auth.js';
 import { APP_VERSION } from '../data/store.js';
 
 export const NAV = [
@@ -124,8 +125,10 @@ function buildSidebarContent() {
   const nav = h('nav.sb-nav');
   const current = getRoute();
   for (const g of NAV) {
+    const items = g.items.filter(it => canRoute(it.key));
+    if (!items.length) continue;
     nav.appendChild(h('div.sb-group', { text: g.group }));
-    for (const it of g.items) {
+    for (const it of items) {
       const a = h(`a.sb-item${it.key === current ? '.active' : ''}`, { href: '#/' + it.key });
       a.innerHTML = `<span class="sb-ic">${icon(it.icon, 17)}</span><span class="sb-label">${escapeHtml(it.label)}</span>`;
       a.dataset.key = it.key;
@@ -186,9 +189,10 @@ export function refreshTopbar() {
   }
   const chip = document.getElementById('userChip');
   if (chip) {
-    const u = st.security.activeUserId ? query.find('users', st.security.activeUserId) : null;
+    const u = currentUser();
     chip.innerHTML = `<span class="uc-avatar">${icon('user', 16)}</span><span class="uc-name">${escapeHtml(u ? u.name : 'کاربر محلی')}</span>`;
-    chip.title = u ? (u.role || '') : 'بدون احراز هویت — حالت محلی';
+    chip.title = (u ? `نقش: ${u.role || '—'} — کلیک برای مدیریت نشست` : 'کاربر محلی (بدون احراز هویت) — کلیک کنید');
+    chip.style.cursor = 'pointer';
   }
   const sb = document.querySelector('.sb-version');
   if (sb) sb.textContent = `نسخه ${APP_VERSION} — حالت ${syncState().enabled ? 'سرور' : 'محلی'}`;
