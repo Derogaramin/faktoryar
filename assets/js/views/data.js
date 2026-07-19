@@ -2,17 +2,15 @@
  * فاکتوریار — مدیریت داده: پشتیبان‌گیری، بازیابی، ورود/خروج، داده نمونه و اتصال سرور
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, setSettings, query, cmd, repo, countAll, log, touch, emit, resetAll, importAll, exportAll } from '../data/db.js';
-import { storageInfo, listInternalBackups, restoreInternalBackup, pushInternalBackup, exportInternalBackup, getPrefs, setPrefs, APP_VERSION } from '../data/store.js';
-import { money, toNumber } from '../utils/numbers.js';
-import { humanSize } from '../utils/helpers.js';
-import { jFormat, jFormatLong } from '../utils/jalaali.js';
-import { pageHeader, card, btn, notify, tabs, confirmDialog, modal, formBuilder, dataTable, badge, emptyState, statGrid, kpi, L, toolbar } from '../ui/components.js';
+import { settings, setSettings, log, resetAll, importAll } from '../data/db.js';
+import { storageInfo, listInternalBackups, restoreInternalBackup, pushInternalBackup, exportInternalBackup } from '../data/store.js';
+import { toNumber } from '../utils/numbers.js';
+import { jFormat } from '../utils/jalaali.js';
+import { pageHeader, card, btn, notify, tabs, confirmDialog, modal, formBuilder, dataTable, emptyState, statGrid, kpi, L } from '../ui/components.js';
 import * as io from '../services/io.js';
 import * as srv from '../services/server.js';
 import { seed, clearSeed, seedStats, hasAnyData } from '../data/seed.js';
 import { applySettingsToUI } from '../app.js';
-import { navigate } from '../router.js';
 
 const E = escapeHtml;
 
@@ -250,6 +248,29 @@ export default async function dataView(params = {}) {
         btn('همگام‌سازی کامل', { icon: 'database', variant: 'ghost', onClick: async () => { saveCfg(); await doSync(true); } }),
       ],
     }));
+
+    // آمار سمت سرور
+    const statsCard = card('آمار پایگاه داده سرور', h('div#srv-stats', { html: '<div class="empty-sm">برای مشاهده آمار، «دریافت آمار سرور» را بزنید.</div>' }), {
+      actions: [btn('دریافت آمار سرور', { icon: 'refresh', size: 'sm', variant: 'soft', onClick: async () => {
+        const box = wrap.querySelector('#srv-stats');
+        box.innerHTML = '<div class="empty-sm">در حال دریافت…</div>';
+        try {
+          const r = await srv.serverStats();
+          const c = r.counts || {};
+          box.innerHTML = `<div class="kv-list">${[
+            ['جمع رکوردها', L(r.records || 0)],
+            ['تعداد پشتیبان‌ها', L(r.backups || 0)],
+            ['کاربران فعال', L(r.users || 0)],
+            ['حجم پایگاه داده', (r.dbSize || 0) + ' مگابایت'],
+            ['آخرین همگام‌سازی', r.lastSync ? L(r.lastSync) : '—'],
+          ].map(([k, v]) => `<div class="kv-item"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+          <div style="margin-top:12px"><table class="dt"><thead><tr><th class="l">موجودیت</th><th class="c">تعداد</th></tr></thead><tbody>
+          ${Object.entries(c).map(([k, v]) => `<tr><td class="l"><code>${E(k)}</code></td><td class="c num">${L(v)}</td></tr>`).join('')}
+          </tbody></table></div>`;
+        } catch (e) { box.innerHTML = `<div class="empty-sm" style="color:var(--danger)">${E(e.message)}</div>`; }
+      } })],
+    });
+    wrap.appendChild(statsCard);
 
     wrap.appendChild(card('پشتیبان‌گیری ابری', h('div.doc-content', {
       html: '<p>می‌توانید یک نسخه کامل از داده‌ها را روی سرور ذخیره و در صورت نیاز بازیابی کنید. این کار مستقل از همگام‌سازی افزایشی است.</p>',
