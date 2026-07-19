@@ -2,10 +2,9 @@
  * فاکتوریار — نمای داشبورد مدیریتی
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, repo, query } from '../data/db.js';
-import { money, num, qty as qtyFmt, toFa, getNumberSettings, percent } from '../utils/numbers.js';
-import { jFormat, jMonthLabel, monthRange } from '../utils/jalaali.js';
-import { pageHeader, card, kpi, statGrid, badge, statusBadge, btn, emptyState, L } from '../ui/components.js';
+import { settings, repo } from '../data/db.js';
+import { money, qty as qtyFmt, percent } from '../utils/numbers.js';
+import { pageHeader, card, kpi, statGrid, statusBadge, btn, emptyState, L } from '../ui/components.js';
 import { lineChart, donutChart, hbarChart, sparkline } from '../utils/charts.js';
 import { dashboardKPIs } from '../reports/index.js';
 import { navigate } from '../router.js';
