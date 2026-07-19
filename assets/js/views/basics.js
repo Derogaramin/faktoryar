@@ -3,15 +3,14 @@
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
 import { query, cmd, repo, settings, setSettings, log, touch, emit } from '../data/db.js';
-import { money, num, qty as qtyFmt, toNumber, round, toFa, percent } from '../utils/numbers.js';
-import { jFormat } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, iconBtn, badge, statusBadge, modal, formBuilder, confirmDialog, notify, emptyState, tabs, L } from '../ui/components.js';
+import { money, num, qty as qtyFmt, toNumber, round } from '../utils/numbers.js';
+import { pageHeader, card, toolbar, dataTable, btn, iconBtn, badge, statusBadge, modal, formBuilder, confirmDialog, notify, L } from '../ui/components.js';
 import { crudManager } from '../ui/crud.js';
-import { getStock, inventoryList, totalInventoryValue } from '../domain/inventory.js';
-import { partyBalance, partyStatement, accountsSummary, accountBalance, defaultAccountId } from '../domain/finance.js';
+import { getStock, inventoryList } from '../domain/inventory.js';
+import { partyBalance, partyStatement, accountBalance, defaultAccountId } from '../domain/finance.js';
 import { UNITS, PRODUCT_TYPES, PARTY_TYPES, ACCOUNT_TYPES } from '../data/defaults.js';
 import { navigate } from '../router.js';
-import { isValidNationalId, isValidEmail, isValidPhone } from '../utils/helpers.js';
+import { isValidNationalId, isValidEmail } from '../utils/helpers.js';
 
 const E = escapeHtml;
 const unitOptions = UNITS.map(u => ({ id: u, label: u }));
@@ -75,6 +74,7 @@ export async function productsView(params = {}) {
       breadcrumb: ['تعاریف پایه', 'کالاها و خدمات'],
       actions: [
         btn('کالای جدید', { icon: 'plus', variant: 'primary', onClick: () => openForm(null) }),
+        btn('چاپ برچسب کالا', { icon: 'tag', variant: 'soft', onClick: () => printLabels(rows().map(r => r.id)) }),
         btn('ورود از CSV/اکسل', { icon: 'upload', variant: 'soft', onClick: () => importWizard('products') }),
         btn('گزارش موجودی', { icon: 'report', variant: 'outline', onClick: () => navigate('report-inventory') }),
       ],
@@ -112,6 +112,7 @@ export async function productsView(params = {}) {
         { icon: 'box', title: 'کاردکس گردش کالا', onClick: r => navigate('movements', { product: r.id }) },
         { icon: 'grid', title: 'فرمول تولید (BOM)', show: r => r.type !== 'service', onClick: r => openBom(r) },
         { icon: 'cart', title: 'فروش سریع این کالا', onClick: r => navigate('doc-form', { type: 'sale', new: 1, product: r.id }) },
+        { icon: 'tag', title: 'چاپ برچسب کالا', onClick: r => printLabels([r.id]) },
         {
           icon: 'eye', title: (r) => (r.active === false ? 'فعال‌سازی' : 'غیرفعال‌سازی'), variant: 'ghost',
           onClick: r => { cmd.update('products', r.id, { active: r.active === false }); log('تغییر وضعیت کالا', 'products', r.id, r.name); notify.success(r.active === false ? 'غیرفعال شد' : 'فعال شد'); refresh(); },
@@ -129,6 +130,9 @@ export async function productsView(params = {}) {
         },
       ],
       bulkActions: [{
+        label: 'چاپ برچسب انتخاب‌شده‌ها', icon: 'tag', variant: 'soft',
+        onClick: (ids, done) => { printLabels(ids); done(); },
+      }, {
         label: 'غیرفعال‌سازی انتخاب‌شده‌ها', icon: 'eye', variant: 'soft',
         onClick: (ids, done) => { ids.forEach(id => cmd.update('products', id, { active: false }, { silent: true })); touch(true); emit('change:products', {}); done(); refresh(); notify.success('انجام شد'); },
       }],
@@ -212,6 +216,11 @@ export async function productsView(params = {}) {
         }),
       ],
     });
+  }
+
+  async function printLabels(ids, copies = 2) {
+    const { printProductLabels } = await import('../services/print.js');
+    printLabels(ids, copies);
   }
 
   function suggestCode() {
