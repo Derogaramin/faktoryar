@@ -2,14 +2,14 @@
  * فاکتوریار — فرم صدور/ویرایش/مشاهده سند (فاکتور فروش، خرید، مرجوعی، پیش‌فاکتور)
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, settings, log, peekDocNumber } from '../data/db.js';
-import { money, num, qty as qtyFmt, toNumber, round, toFa, getNumberSettings, numberToWords, percent } from '../utils/numbers.js';
-import { jFormat, addDays, jalaliToDate } from '../utils/jalaali.js';
+import { repo, settings, peekDocNumber } from '../data/db.js';
+import { money, num, qty as qtyFmt, toNumber, round, numberToWords, percent } from '../utils/numbers.js';
+import { jFormat } from '../utils/jalaali.js';
 import { debounce, uid } from '../utils/helpers.js';
-import { pageHeader, card, btn, iconBtn, badge, statusBadge, confirmDialog, notify, datePicker, formBuilder, modal, tabs, L, emptyState } from '../ui/components.js';
+import { pageHeader, card, btn, iconBtn, confirmDialog, notify, datePicker, modal, L, emptyState } from '../ui/components.js';
 import { computeDoc } from '../domain/costing.js';
 import { saveDoc, getDoc, confirmDoc, cancelDoc, deleteDoc, duplicateDoc, convertProforma, docPayments, checkStock, DOC_TYPES } from '../domain/documents.js';
-import { getStock, unitCost } from '../domain/inventory.js';
+import { getStock, unitCost, availableQty, reservedQty } from '../domain/inventory.js';
 import { partyBalance } from '../domain/finance.js';
 import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
@@ -476,7 +476,15 @@ function renderForm(type, meta, existing, params) {
       qtyInp.addEventListener('focus', () => qtyInp.select());
       const qtyTd = td(qtyInp);
       if (stock && !isService) {
-        qtyTd.appendChild(h('span.stock-hint' + (oversell ? '.warn' : ''), { text: `موجودی: ${qtyFmt(stock.qty)}` }));
+        const reserved = reservedQty(it.productId);
+        const avail = availableQty(it.productId, state.warehouseId);
+        const hint = h('span.stock-hint' + (oversell ? '.warn' : ''), {
+          text: `موجودی: ${qtyFmt(stock.qty)}` + (reserved > 0 ? ` • قابل فروش: ${qtyFmt(avail)}` : ''),
+        });
+        hint.title = reserved > 0
+          ? `موجودی انبار: ${stock.qty}\nرزروشده در پیش‌نویس‌ها: ${reserved}\nقابل فروش: ${avail}`
+          : `موجودی انبار: ${stock.qty}`;
+        qtyTd.appendChild(hint);
       }
       tr.appendChild(qtyTd);
       if (oversell) tr.classList.add('has-error');
@@ -610,7 +618,11 @@ function renderForm(type, meta, existing, params) {
       const oversell = type === 'sale' && stock && !isService && toNumber(state.items[i].qty) > stock.qty;
       tr.classList.toggle('has-error', !!oversell);
       const hint = tr.querySelector('.stock-hint');
-      if (hint && stock && !isService) { hint.textContent = `موجودی: ${qtyFmt(stock.qty)}`; hint.classList.toggle('warn', !!oversell); }
+      if (hint && stock && !isService) {
+        const reserved = reservedQty(state.items[i].productId);
+        hint.textContent = `موجودی: ${qtyFmt(stock.qty)}` + (reserved > 0 ? ` • قابل فروش: ${qtyFmt(availableQty(state.items[i].productId, state.warehouseId))}` : '');
+        hint.classList.toggle('warn', !!oversell);
+      }
     });
     const sumTotal = itemsBody.querySelector('[data-sum-total]');
     if (sumTotal) sumTotal.textContent = money(c.total, { noSymbol: true });
