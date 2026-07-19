@@ -2,11 +2,10 @@
  * فاکتوریار — فرمول تولید (BOM): پوشش، بهای مواد و حاشیه سود محصولات
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, cmd, log, touch, emit } from '../data/db.js';
+import { repo, cmd, log } from '../data/db.js';
 import { money, qty as qtyFmt, toNumber, round, percent } from '../utils/numbers.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, modal, notify, emptyState, statGrid, kpi, L, confirmDialog } from '../ui/components.js';
+import { pageHeader, card, toolbar, dataTable, btn, badge, modal, notify, statGrid, kpi, L, confirmDialog } from '../ui/components.js';
 import { getStock, unitCost } from '../domain/inventory.js';
-import { previewCost } from '../domain/production.js';
 import { navigate } from '../router.js';
 
 const E = escapeHtml;
