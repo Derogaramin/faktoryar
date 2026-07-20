@@ -2,16 +2,15 @@
  * فاکتوریار — نمای فهرست اسناد (فاکتور فروش/خرید، مرجوعی، پیش‌فاکتور)
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, settings, log } from '../data/db.js';
-import { money, num, qty as qtyFmt, toFa, getNumberSettings, percent } from '../utils/numbers.js';
-import { jFormat, monthRange, yearRange, addDays } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, iconBtn, badge, statusBadge, confirmDialog, notify, datePicker, L, tabs } from '../ui/components.js';
+import { repo, settings } from '../data/db.js';
+import { money, num } from '../utils/numbers.js';
+import { jFormat, monthRange, yearRange } from '../utils/jalaali.js';
+import { pageHeader, card, toolbar, dataTable, btn, badge, confirmDialog, notify, datePicker, L } from '../ui/components.js';
 import { listDocs, confirmDoc, cancelDoc, deleteDoc, duplicateDoc, convertProforma } from '../domain/documents.js';
 import { DOC_TYPES, PAYMENT_METHODS } from '../data/defaults.js';
 import { navigate } from '../router.js';
 import { exportRowsCSV, exportRowsXML, exportRowsToXLSX } from '../services/io.js';
-import { printReport, invoiceHTML, preview } from '../services/print.js';
-import { getStock } from '../domain/inventory.js';
+import { printReport } from '../services/print.js';
 
 const E = escapeHtml;
 
