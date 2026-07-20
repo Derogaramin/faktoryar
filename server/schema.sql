@@ -41,26 +41,29 @@ CREATE TABLE `fk_records` (
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `fk_users`;
 CREATE TABLE `fk_users` (
-  `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `username`      VARCHAR(64)  NOT NULL,
-  `name`          VARCHAR(120) NOT NULL DEFAULT '',
-  `password_hash` VARCHAR(255) NOT NULL,
-  `role`          ENUM('admin','accountant','warehouse','sales','viewer') NOT NULL DEFAULT 'viewer',
-  `email`         VARCHAR(160) DEFAULT NULL,
-  `active`        TINYINT(1)   NOT NULL DEFAULT 1,
-  `last_login_at` DATETIME     DEFAULT NULL,
-  `login_count`   INT UNSIGNED NOT NULL DEFAULT 0,
-  `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `id`                   INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `username`             VARCHAR(64)  NOT NULL,
+  `name`                 VARCHAR(120) NOT NULL DEFAULT '',
+  `password_hash`        VARCHAR(255) NOT NULL,
+  `role`                 ENUM('admin','accountant','warehouse','sales','viewer') NOT NULL DEFAULT 'viewer',
+  `email`                VARCHAR(160) DEFAULT NULL,
+  `active`               TINYINT(1)   NOT NULL DEFAULT 1,
+  `must_change_password` TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'اگر ۱ باشد، کاربر در اولین ورود مجبور به تغییر رمز می‌شود',
+  `last_login_at`        DATETIME     DEFAULT NULL,
+  `login_count`          INT UNSIGNED NOT NULL DEFAULT 0,
+  `created_at`           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='کاربران مجاز API';
 
--- کاربر پیش‌فرض: admin / Faktoryar@1404  (حتماً پس از نصب تغییر دهید)
-INSERT INTO `fk_users` (`username`, `name`, `password_hash`, `role`, `active`) VALUES
-('admin', 'مدیر سیستم', '$2b$11$XRhTf7fOkVM/yHCkuhegmudtljOvQJEeNf8Ds2mHX6XffN9SBmB7C', 'admin', 1),
-('accountant', 'حسابدار', '$2b$11$XRhTf7fOkVM/yHCkuhegmudtljOvQJEeNf8Ds2mHX6XffN9SBmB7C', 'accountant', 1);
+-- نکته امنیتی (رفع V-03):
+-- در نسخه‌های پیشین، دو کاربر پیش‌فرض (admin و accountant) با رمز سخت‌کدشده‌ی
+-- Faktoryar@1404 در همین فایل INSERT می‌شدند. چون پروژه متن‌باز است، هر مهاجمی
+-- آن رمز را می‌دانست. اکنون هیچ کاربر پیش‌فرضی ساخته نمی‌شود؛ install.php باید
+-- در زمان نصب، رمز را از مدیر بگیرد (نه مقدار پیش‌فرض) و کاربر admin را با
+-- پرچم must_change_password=1 بسازد.
 
 -- ---------------------------------------------------------------------
 -- ۳) توکن‌های نشست
@@ -116,10 +119,14 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- =====================================================================
 --  راهنمای سریع
 -- =====================================================================
--- • تغییر رمز کاربر پیش‌فرض (در PHP):
---     php -r "echo password_hash('رمز_جدید', PASSWORD_BCRYPT);"
+-- • ساخت اولین کاربر مدیر (پس از import این schema):
+--     php -r "echo password_hash('رمز_شما', PASSWORD_BCRYPT);"
 --   سپس:
---     UPDATE fk_users SET password_hash='...' WHERE username='admin';
+--     INSERT INTO fk_users (username, name, password_hash, role, active, must_change_password)
+--     VALUES ('admin', 'مدیر سیستم', '<هش>', 'admin', 1, 1);
+--
+-- • به‌جای دستی: install.php را اجرا کنید — رمز را از شما می‌گیرد و کاربر
+--   admin را با پرچم must_change_password=1 می‌سازد.
 --
 -- • افزودن کاربر جدید:
 --     INSERT INTO fk_users (username, name, password_hash, role, active)
