@@ -2,11 +2,11 @@
  * فاکتوریار — نمای مالی: دریافت، پرداخت، هزینه، درآمد و گردش حساب‌ها
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, cmd, settings, log } from '../data/db.js';
-import { money, num, toNumber, round, percent } from '../utils/numbers.js';
-import { jFormat, monthRange, yearRange } from '../utils/jalaali.js';
+import { repo } from '../data/db.js';
+import { money, num, toNumber, percent } from '../utils/numbers.js';
+import { jFormat, monthRange } from '../utils/jalaali.js';
 import { pageHeader, card, toolbar, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, tabs, datePicker, statGrid, kpi, L } from '../ui/components.js';
-import { listFinance, addFinance, updateFinance, removeFinance, accountBalance, accountsSummary, cashFlow, partyBalance, agingReport, defaultAccountId } from '../domain/finance.js';
+import { listFinance, addFinance, removeFinance, accountBalance, accountsSummary, cashFlow, partyBalance, agingReport, defaultAccountId } from '../domain/finance.js';
 import { FINANCE_TYPES, PAYMENT_METHODS, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../data/defaults.js';
 import { exportRowsCSV, exportRowsToXLSX, exportRowsXML } from '../services/io.js';
 import { navigate } from '../router.js';
