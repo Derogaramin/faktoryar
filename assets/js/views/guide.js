@@ -2,10 +2,8 @@
  * فاکتوریار — راهنمای کاربری و مستندات داخل برنامه
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings } from '../data/db.js';
-import { pageHeader, card, btn, tabs, notify, L } from '../ui/components.js';
+import { pageHeader, card, btn, tabs, L } from '../ui/components.js';
 import { navigate } from '../router.js';
-import { money } from '../utils/numbers.js';
 import { APP_VERSION } from '../data/store.js';
 
 const E = escapeHtml;
