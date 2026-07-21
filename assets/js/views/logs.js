@@ -2,7 +2,7 @@
  * فاکتوریار — گزارش عملیات (Audit Log)
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { query, getDB, log, clearLogs } from '../data/db.js';
+import { getDB, log, clearLogs } from '../data/db.js';
 import { pageHeader, card, toolbar, dataTable, btn, confirmDialog, notify, emptyState, L, badge } from '../ui/components.js';
 import { jFormat } from '../utils/jalaali.js';
 import { exportRowsCSV } from '../services/io.js';
