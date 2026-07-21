@@ -4,12 +4,12 @@
 import { h, icon, escapeHtml } from '../utils/dom.js';
 import { repo, query, settings } from '../data/db.js';
 import { money, num, qty as qtyFmt, toNumber, round, percent } from '../utils/numbers.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, statusBadge, modal, notify, datePicker, tabs, statGrid, kpi, L, emptyState } from '../ui/components.js';
-import { inventoryList, getStock, totalInventoryValue, reorderList } from '../domain/inventory.js';
+import { pageHeader, card, toolbar, dataTable, btn, statusBadge, modal, notify, statGrid, kpi, L, emptyState } from '../ui/components.js';
+import { inventoryList, getStock } from '../domain/inventory.js';
 import { inventoryReport } from '../reports/index.js';
 import { navigate } from '../router.js';
 import { exportRowsCSV, exportRowsXML, exportRowsToXLSX } from '../services/io.js';
-import { lineChart, hbarChart } from '../utils/charts.js';
+import { hbarChart } from '../utils/charts.js';
 import { PRODUCT_TYPES } from '../data/defaults.js';
 
 const E = escapeHtml;
