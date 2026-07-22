@@ -2,10 +2,10 @@
  * فاکتوریار — نمای گردش انبار و کاردکس کالا
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query } from '../data/db.js';
-import { money, qty as qtyFmt, toNumber, round } from '../utils/numbers.js';
-import { jFormat, monthRange, jalaliToDate } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, datePicker, modal, notify, emptyState, L, tabs } from '../ui/components.js';
+import { repo } from '../data/db.js';
+import { money, qty as qtyFmt, toNumber } from '../utils/numbers.js';
+import { monthRange } from '../utils/jalaali.js';
+import { pageHeader, card, toolbar, dataTable, btn, badge, datePicker, notify, L } from '../ui/components.js';
 import { kardex, movements as getMovements, getStock } from '../domain/inventory.js';
 import { MOVEMENT_TYPES } from '../data/defaults.js';
 import { exportRowsCSV, exportRowsXML, exportRowsToXLSX } from '../services/io.js';
