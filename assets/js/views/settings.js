@@ -2,13 +2,13 @@
  * فاکتوریار — تنظیمات سامانه
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, setSettings, repo, query, cmd, log, touch } from '../data/db.js';
-import { money, toNumber, toFa, numberToWords } from '../utils/numbers.js';
+import { settings, setSettings, repo, query, log } from '../data/db.js';
+import { money, toNumber } from '../utils/numbers.js';
 import { jFormat, todayJ } from '../utils/jalaali.js';
-import { pageHeader, card, btn, notify, formBuilder, tabs, L, modal, confirmDialog, emptyState } from '../ui/components.js';
+import { pageHeader, card, btn, notify, formBuilder, tabs, L, confirmDialog, emptyState } from '../ui/components.js';
 import { applyTheme, ACCENTS, setAccent, setDensity, setFontSize, toggleTheme, currentMode } from '../ui/theme.js';
 import { applySettingsToUI } from '../app.js';
-import { UNITS, PAYMENT_METHODS } from '../data/defaults.js';
+import { UNITS } from '../data/defaults.js';
 import { compressImage, pickFileBinary } from '../utils/files.js';
 
 const E = escapeHtml;
