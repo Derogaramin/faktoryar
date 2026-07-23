@@ -2,13 +2,12 @@
  * فاکتوریار — نمای تولید (برگه‌های تولید، بهای تمام‌شده)
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, cmd, settings, log } from '../data/db.js';
+import { repo, settings } from '../data/db.js';
 import { money, qty as qtyFmt, toNumber, round, percent } from '../utils/numbers.js';
 import { jFormat } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, statusBadge, modal, formBuilder, confirmDialog, notify, emptyState, tabs, statGrid, kpi, L } from '../ui/components.js';
-import { listOrders, saveOrder, confirmOrder, cancelOrder, deleteOrder, previewCost, buildOrder, productionStats } from '../domain/production.js';
+import { pageHeader, card, toolbar, dataTable, btn, statusBadge, modal, formBuilder, confirmDialog, notify, statGrid, kpi, L } from '../ui/components.js';
+import { listOrders, saveOrder, confirmOrder, cancelOrder, deleteOrder, previewCost, productionStats } from '../domain/production.js';
 import { getStock, unitCost } from '../domain/inventory.js';
-import { productionReport } from '../reports/index.js';
 import { navigate } from '../router.js';
 import { exportRowsCSV, exportRowsToXLSX } from '../services/io.js';
 
