@@ -2,11 +2,10 @@
  * فاکتوریار — انبارگردانی (شمارش، مقایسه با موجودی سیستمی، ثبت کسری/اضافه)
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, cmd, settings, log, touch, emit } from '../data/db.js';
+import { repo, query, cmd, log } from '../data/db.js';
 import { money, qty as qtyFmt, toNumber, round } from '../utils/numbers.js';
-import { jFormat, jFormatLong } from '../utils/jalaali.js';
-import { uid } from '../utils/helpers.js';
-import { pageHeader, card, btn, notify, dataTable, badge, confirmDialog, emptyState, L, statusBadge, tabs } from '../ui/components.js';
+import { jFormat } from '../utils/jalaali.js';
+import { pageHeader, card, btn, notify, dataTable, badge, confirmDialog, emptyState, L, tabs } from '../ui/components.js';
 import { getStock, applyStocktake, inventoryList } from '../domain/inventory.js';
 import { navigate } from '../router.js';
 
