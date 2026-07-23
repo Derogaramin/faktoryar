@@ -2,7 +2,7 @@
  * فاکتوریار — مدیریت کاربران، نقش‌ها و سطح دسترسی
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { query, cmd, settings, setSettings, repo, log, touch } from '../data/db.js';
+import { query, cmd, settings, setSettings, log } from '../data/db.js';
 import { pageHeader, card, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, L, tabs } from '../ui/components.js';
 import { USER_ROLES, PERMISSIONS } from '../data/defaults.js';
 import { uid } from '../utils/helpers.js';
