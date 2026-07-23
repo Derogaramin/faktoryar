@@ -5,14 +5,14 @@
 import { h, icon, escapeHtml } from '../utils/dom.js';
 import { repo, query, settings } from '../data/db.js';
 import { money, qty as qtyFmt, toNumber, round, percent, num } from '../utils/numbers.js';
-import { jFormat, monthRange, yearRange, addDays, jMonthLabel, lastMonths } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, datePicker, notify, emptyState, tabs, statGrid, kpi, L, modal, statusBadge } from '../ui/components.js';
+import { jFormat, monthRange, yearRange, addDays, jMonthLabel } from '../utils/jalaali.js';
+import { pageHeader, card, toolbar, dataTable, btn, badge, datePicker, notify, emptyState, statGrid, kpi, L, modal, statusBadge } from '../ui/components.js';
 import * as R from '../reports/index.js';
-import { partyBalance, partyStatement, agingReport, accountsSummary, cashFlow, vatSummary, partiesWithBalance } from '../domain/finance.js';
-import { getStock, inventoryList } from '../domain/inventory.js';
+import { partyStatement, agingReport, accountsSummary, cashFlow, vatSummary, partiesWithBalance } from '../domain/finance.js';
+import { getStock } from '../domain/inventory.js';
 import { exportRowsCSV, exportRowsXML, exportRowsToXLSX } from '../services/io.js';
 import { lineChart, barChart, donutChart, hbarChart } from '../utils/charts.js';
-import { DOC_TYPES, EXPENSE_CATEGORIES, MOVEMENT_TYPES } from '../data/defaults.js';
+import { DOC_TYPES, EXPENSE_CATEGORIES } from '../data/defaults.js';
 import { navigate } from '../router.js';
 
 const E = escapeHtml;
