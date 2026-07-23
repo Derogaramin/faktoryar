@@ -2,10 +2,10 @@
  * فاکتوریار — عملیات دستی انبار: رسید، حواله، انتقال بین انبارها
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { repo, query, settings, log } from '../data/db.js';
-import { money, qty as qtyFmt, toNumber, round } from '../utils/numbers.js';
+import { repo, query, log } from '../data/db.js';
+import { money, qty as qtyFmt, toNumber } from '../utils/numbers.js';
 import { jFormat } from '../utils/jalaali.js';
-import { pageHeader, card, tabs, btn, formBuilder, modal, notify, datePicker, dataTable, badge, emptyState, L, confirmDialog } from '../ui/components.js';
+import { pageHeader, card, tabs, btn, formBuilder, notify, dataTable, badge, L } from '../ui/components.js';
 import { manualMovement, transferStock, getStock } from '../domain/inventory.js';
 import { MOVEMENT_TYPES } from '../data/defaults.js';
 import { navigate } from '../router.js';
