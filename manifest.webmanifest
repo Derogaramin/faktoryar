@@ -1,0 +1,29 @@
+{
+  "name": "فاکتوریار — سامانه حسابداری خرید، فروش، تولید و انبار",
+  "short_name": "فاکتوریار",
+  "description": "سامانه حسابداری فارسی برای مدیریت خرید، فروش، تولید، انبار، موجودی و سود و زیان — کاملاً محلی و آفلاین با امکان همگام‌سازی با سرور",
+  "lang": "fa",
+  "dir": "rtl",
+  "scope": "./",
+  "start_url": "./index.html",
+  "id": "faktoryar",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "browser"],
+  "orientation": "any",
+  "categories": ["business", "finance", "productivity"],
+  "background_color": "#f4f6fb",
+  "theme_color": "#2f6df6",
+  "icons": [
+    { "src": "assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "فاکتور فروش جدید", "short_name": "فروش", "url": "./index.html#/doc-form?type=sale&new=1", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "فاکتور خرید جدید", "short_name": "خرید", "url": "./index.html#/doc-form?type=purchase&new=1", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "موجودی انبار", "short_name": "انبار", "url": "./index.html#/inventory", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "گزارش سود و زیان", "short_name": "سود و زیان", "url": "./index.html#/report-pnl", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
