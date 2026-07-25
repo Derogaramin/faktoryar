@@ -4,15 +4,16 @@
  */
 import { init as initDB, settings, setSettings, on, query, repo, countAll, log } from './data/db.js';
 import { load as loadStore, storageInfo, onLoad as onStoreEvent, getPrefs, setPrefs, APP_VERSION } from './data/store.js';
-import { setNumberSettings, money, toFa, getNumberSettings } from './utils/numbers.js';
+import { setNumberSettings, money } from './utils/numbers.js';
 import { initTheme, applyTheme } from './ui/theme.js';
-import { buildLayout, refreshTopbar, setActiveNav, openGlobalSearch } from './ui/layout.js';
-import { registerRoutes, setNotFound, setTarget, start, navigate, render, getRoute } from './router.js';
-import { modal, btn, notify, toast, confirmDialog, L } from './ui/components.js';
+import { buildLayout, refreshTopbar, openGlobalSearch } from './ui/layout.js';
+import { registerRoutes, setNotFound, setTarget, start, navigate, render, getRoute, setBeforeEach } from './router.js';
+import { modal, btn, notify, toast, L } from './ui/components.js';
 import { h, icon, onKey } from './utils/dom.js';
 import { autoBackupIfDue } from './services/io.js';
 import { startAutoSync, syncState } from './services/server.js';
-import { ensureSeed, hasAnyData, seedStats } from './data/seed.js';
+import { ensureSeed, hasAnyData } from './data/seed.js';
+import { initAuth, canRoute, currentUser, showUserMenu } from './ui/auth.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -121,8 +122,19 @@ async function boot() {
 
   initTheme();
   applySettingsToUI();
+
+  // گارد دسترسی: اگر کاربر جاری اجازه مسیر را نداشته باشد، رندر انجام نمی‌شود
+  setBeforeEach((route) => {
+    if (canRoute(route.key)) return true;
+    const u = currentUser();
+    notify.error(`دسترسی به این بخش برای نقش «${u ? (u.role || '') : '—'}» مجاز نیست.`);
+    if (!getRoute() || getRoute() === route.key) navigate('dashboard', {}, { replace: true });
+    return false;
+  });
+
   bindShortcuts();
   bindDataEvents();
+  initAuth();
 
   start();
   hideBoot();
@@ -222,6 +234,13 @@ function bindDataEvents() {
   on('settings', () => { applySettingsToUI(); });
   document.addEventListener('server-status', () => refreshTopbar());
   document.addEventListener('theme-changed', () => refreshTopbar());
+  document.addEventListener('user-changed', () => { refreshTopbar(); render(); });
+
+  // منوی کاربر با کلیک روی تراشه کاربر
+  document.addEventListener('click', e => {
+    const chip = e.target.closest('#userChip');
+    if (chip) showUserMenu(chip);
+  });
 
   // هشدار پرشدن حافظه
   onStoreEvent((ev, payload) => {
