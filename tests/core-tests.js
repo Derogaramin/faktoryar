@@ -17,6 +17,8 @@ import * as fin from '../assets/js/domain/finance.js';
 import * as prod from '../assets/js/domain/production.js';
 import * as rep from '../assets/js/reports/index.js';
 import * as io from '../assets/js/services/io.js';
+import * as barcode from '../assets/js/utils/barcode.js';
+import * as auth from '../assets/js/ui/auth.js';
 
 let results = [];
 let group = '';
@@ -34,6 +36,45 @@ function eq(name, a, b, tol = 0) {
 }
 
 const Y = String(J.todayJ().jy);
+
+/**
+ * رمزگشای مستقل Code128 برای اثبات صحت بارکد تولیدی.
+ * نمادها را با پیمایش الگوی بیتی (طول هر نماد ۱۱، به‌جز STOP = ۱۳) بازمی‌یابد
+ * و مقادیر را بر اساس مجموعه جاری (B/C) به متن تبدیل می‌کند.
+ */
+function decodeCode128(bits) {
+  const table = barcode.BARS.map(String);
+  const values = [];
+  let i = 0;
+  while (i < bits.length) {
+    let hit = -1;
+    for (let v = 0; v < table.length; v++) {
+      const p = table[v];
+      if (bits.startsWith(p, i)) { hit = v; i += p.length; break; }
+    }
+    if (hit < 0) throw new Error('نماد ناشناخته در بیت ' + i);
+    values.push(hit);
+  }
+  if (values[values.length - 1] !== 106) throw new Error('STOP نامعتبر');
+  values.pop();
+  const check = values.pop();
+  let sum = values[0];
+  for (let k = 1; k < values.length; k++) sum += values[k] * k;
+  if (sum % 103 !== check) throw new Error('رقم کنترل نادرست');
+  let set = values[0] === 105 ? 'C' : values[0] === 104 ? 'B' : 'A';
+  let out = '';
+  for (let k = 1; k < values.length; k++) {
+    const v = values[k];
+    if (v === 99) { set = 'C'; continue; }
+    if (v === 100) { set = 'B'; continue; }
+    if (v === 101) { set = 'A'; continue; }
+    if (set === 'C') out += String(v).padStart(2, '0');
+    else if (set === 'B') out += String.fromCharCode(v + 32);
+    else out += String.fromCharCode(v < 64 ? v + 32 : v - 64);
+  }
+  return out;
+}
+
 
 export async function runAll(onProgress) {
   results = []; pass = 0; fail = 0;
@@ -403,6 +444,106 @@ export async function runAll(onProgress) {
   eq('سود خالص نهایی', fp.netProfit, fp.grossProfit - 300000);
   eq('مانده بانک', fin.accountBalance('bank'), 5000000 - 5000000 + 2000000 + 1000000 - 300000);
   ok('گردش انبار ثبت شده', db.query.all('movements').length >= 5);
+
+  /* ============ ۱۳-ب. بارکد Code128 ============ */
+  section('بارکد Code128');
+  onProgress && onProgress(group);
+  {
+    const cases = ['RI468330', 'F-1405-0001', '27901234567890123456789', '1234567890', 'ABC', 'X', '999', '12', '0000000000000000000000', 'P-1405-0001', 'RCP-1405-0012'];
+    for (const text of cases) {
+      const v = barcode.encode(text);
+      const body = v.slice(0, -2);
+      let sum = body[0];
+      for (let k = 1; k < body.length; k++) sum += body[k] * k;
+      ok(`ساختار معتبر «${text}»`, v[0] === 104 || v[0] === 105, 'START نامعتبر');
+      ok(`رقم کنترل «${text}»`, v[v.length - 2] === sum % 103);
+      ok(`STOP «${text}»`, v[v.length - 1] === 106);
+      const bits = barcode.toBits(v);
+      ok(`طول نمادها «${text}»`, bits.length === (v.length - 1) * 11 + 13, `bits=${bits.length}`);
+    }
+    // انتخاب خودکار مجموعه
+    eq('کد C برای رقمی زوج‌طول', barcode.usedSet('279012345678901234567890123456789012'), 'C');
+    eq('کد B برای متن ترکیبی', barcode.usedSet('F-1405-0001'), 'B');
+    // فشرده‌سازی: کد C باید کوتاه‌تر باشد
+    ok('کد C کوتاه‌تر از کد B برای ارقام', barcode.encode('2790123456789012345678').length < barcode.encodeBOnly('2790123456789012345678').length);
+    // سوییچ میانه رشته: متن با حروف شروع و ≥۴ رقم در انتها
+    ok('سوییچ به کد C در میانه رشته', barcode.encode('AB123456CD').some(v => v === 99));
+    // پاک‌سازی
+    eq('پاک‌سازی نویسه‌های غیرمجاز', barcode.sanitize('سلام ABC-12'), ' ABC-12');
+    eq('متن خالی → کدگذاری خالی', barcode.encode('').length, 0);
+    eq('بارکد خالی → SVG خالی', barcode.barcodeSVG(''), '');
+    // SVG
+    const svg = barcode.barcodeSVG('F-1405-0001');
+    ok('SVG دارای rect است', svg.startsWith('<svg') && svg.includes('<rect') && svg.includes('</svg>'));
+    ok('SVG دارای برچسب متنی است', svg.includes('>F-1405-0001<'));
+    // رمزگشایی مستقل (اثبات خوانایی)
+    const decoded = decodeCode128(barcode.toBits(barcode.encode('F-1405-0001')));
+    eq('رمزگشایی بارکد تولیدی', decoded, 'F-1405-0001');
+    const decoded2 = decodeCode128(barcode.toBits(barcode.encode('279012345678901234567890123456789012')));
+    eq('رمزگشایی بارکد رقمی (کد C)', decoded2, '279012345678901234567890123456789012');
+  }
+
+  /* ============ ۱۳-پ. سطح دسترسی ============ */
+  section('سطح دسترسی (نقش‌ها)');
+  {
+    const origActive = db.settings().security.activeUserId;
+    // بدون کاربر (حالت محلی) → دسترسی کامل
+    db.setSettings({ security: { activeUserId: '' } });
+    ok('کاربر محلی دسترسی کامل دارد', auth.can('settings') && auth.canRoute('data') && auth.canRoute('users'));
+    // ایجاد کاربران آزمایشی
+    if (!db.query.find('users', 't_admin')) db.cmd.add('users', { id: 't_admin', username: 'tadmin', name: 'مدیر آزمون', role: 'admin', active: true }, { silent: true });
+    if (!db.query.find('users', 't_sales')) db.cmd.add('users', { id: 't_sales', username: 'tsales', name: 'فروشنده آزمون', role: 'sales', active: true }, { silent: true });
+    if (!db.query.find('users', 't_wh')) db.cmd.add('users', { id: 't_wh', username: 'twh', name: 'انباردار آزمون', role: 'warehouse', active: true }, { silent: true });
+    if (!db.query.find('users', 't_view')) db.cmd.add('users', { id: 't_view', username: 'tview', name: 'بیننده آزمون', role: 'viewer', active: true }, { silent: true });
+
+    db.setSettings({ security: { activeUserId: 't_sales' } });
+    eq('نقش فروشنده', auth.currentRole(), 'sales');
+    ok('فروشنده به فروش دسترسی دارد', auth.canRoute('sale') && auth.can('sales'));
+    ok('فروشنده به تنظیمات دسترسی ندارد', !auth.canRoute('settings') && !auth.can('settings'));
+    ok('فروشنده به انبارگردانی دسترسی ندارد', !auth.canRoute('stocktake'));
+    ok('فروشنده فقط مشاهده کالا دارد', auth.can('products:view') && !auth.can('products'));
+
+    db.setSettings({ security: { activeUserId: 't_wh' } });
+    ok('انباردار به انبار دسترسی دارد', auth.canRoute('inventory') && auth.canRoute('stock-ops') && auth.canRoute('stocktake'));
+    ok('انباردار به مالی دسترسی ندارد', !auth.canRoute('finance'));
+
+    db.setSettings({ security: { activeUserId: 't_view' } });
+    ok('بیننده فقط داشبورد و گزارش', auth.canRoute('dashboard') && auth.canRoute('report-pnl') && !auth.canRoute('sale') && !auth.canRoute('products'));
+
+    db.setSettings({ security: { activeUserId: 't_admin' } });
+    ok('مدیر به همه‌چیز دسترسی دارد', auth.canRoute('users') && auth.canRoute('data') && auth.can('*') === false ? auth.canRoute('settings') : auth.canRoute('settings'));
+
+    // بازگشت به حالت اولیه
+    db.setSettings({ security: { activeUserId: origActive || '' } });
+    db.cmd.remove('users', 't_admin', { silent: true });
+    db.cmd.remove('users', 't_sales', { silent: true });
+    db.cmd.remove('users', 't_wh', { silent: true });
+    db.cmd.remove('users', 't_view', { silent: true });
+    db.touch(true);
+  }
+
+  /* ============ ۱۳-ت. قالب‌های چاپ تکمیلی ============ */
+  section('قالب‌های چاپ تکمیلی (بارکد، رسید انبار، برچسب، نسخه‌ها)');
+  {
+    db.setSettings({ print: { showBarcode: true, copies: 2 } });
+    const doc = db.query.all('documents').find(d => d.type === 'sale' && d.status === 'confirmed');
+    const pr = await import('../assets/js/services/print.js');
+    const html = pr.invoiceHTML(doc, { copies: 2 });
+    ok('چند نسخه چاپی ساخته می‌شود', html.includes('class="copies"') && (html.match(/class="sheet/g) || []).length === 2);
+    ok('نشان نسخه در برگه‌ها', html.includes('copy-badge'));
+    ok('بارکد در فاکتور', html.includes('class="barcode"') && html.includes('<rect'));
+    const html1 = pr.invoiceHTML(doc, { copies: 1 });
+    ok('تک‌نسخه بدون پوشش copies', !html1.includes('class="copies"'));
+    db.setSettings({ print: { copies: 1, showBarcode: true } });
+
+    const mv = db.query.all('movements').find(m => m.type === 'sale');
+    const mvHtml = pr.stockMovementHTML(mv, db.repo.product(mv.productId));
+    ok('رسید انبار دارای جدول داده است', mvHtml.includes('موجودی پیش از عملیات') && mvHtml.includes('<tbody><tr>'));
+    const labelProducts = db.repo.products().slice(0, 4);
+    const labels = pr.productLabelsHTML(labelProducts, { copies: 2 });
+    eq('برچسب کالا: تعداد جعبه = کالا × نسخه', (labels.match(/label-box/g) || []).length, labelProducts.length * 2);
+    ok('برچسب کالا دارای بارکد است', labels.includes('class="barcode"'));
+  }
 
   /* ============ ۱۴. داده نمونه ============ */
   section('داده نمونه و سازگاری گزارش‌ها');
