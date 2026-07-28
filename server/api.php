@@ -15,6 +15,12 @@ final class Api
 {
     public static function run(): void
     {
+        // رفع V-04: اگر مدیر config.php را ویرایش نکرده و مقادیر CHANGE_ME همچنان
+        // باقی مانده‌اند، سرور باید از راه‌اندازی امتناع کند. در غیر این صورت
+        // TOKEN_SECRET شناخته‌شده است و مهاجم می‌تواند توکن JWT جعلی با نقش admin
+        // بسازد. این بررسی پیش از sendCors انجام می‌شود تا حتی ping نیز مسدود شود.
+        self::guardProductionSecrets();
+
         self::sendCors();
         self::guardMethod();
         self::rateLimit();
@@ -665,6 +671,49 @@ final class Api
             http_response_code(204);
             exit;
         }
+    }
+
+    /**
+     * رفع V-04: امتناع سرور از راه‌اندازی اگر مقادیر پیش‌فرض CHANGE_ME تغییر نکرده باشند.
+     * این متد پیش از sendCors صدا زده می‌شود تا حتی ping نیز مسدود شود.
+     * اگر DEBUG_MODE=true باشد (محیط توسعه)، فقط هشدار در پاسخ ping بازمی‌گردد.
+     */
+    private static function guardProductionSecrets(): void
+    {
+        $insecure = [];
+        if (str_starts_with((string)DB_PASS, 'CHANGE_ME')) {
+            $insecure[] = 'DB_PASS';
+        }
+        if (str_starts_with((string)API_KEY, 'CHANGE_ME')) {
+            $insecure[] = 'API_KEY';
+        }
+        if (str_starts_with((string)TOKEN_SECRET, 'CHANGE_ME')) {
+            $insecure[] = 'TOKEN_SECRET';
+        }
+        if (!$insecure) {
+            return;
+        }
+        // در حالت توسعه فقط هشدار می‌دهیم تا کلاینت بتواند عیب‌یابی کند.
+        if (DEBUG_MODE) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code(500);
+            echo json_encode([
+                'ok' => false,
+                'error' => 'پیکربندی ناامن: مقادیر CHANGE_ME در config.php تغییر نکرده‌اند',
+                'insecureKeys' => $insecure,
+                'hint' => 'install.php را اجرا کنید یا config.php را دستی ویرایش کنید.',
+                'debug' => true,
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        // در محیط عملیاتی: 500 با پیام عمومی (نشت اطلاعات نباشد).
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(500);
+        echo json_encode([
+            'ok' => false,
+            'error' => 'سرور به‌درستی پیکربندی نشده است. با مدیر سامانه تماس بگیرید.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     private static function guardMethod(): void
