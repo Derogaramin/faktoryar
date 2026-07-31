@@ -22,7 +22,7 @@ export const ATTRIBUTE_PRESETS = {
   },
   size: {
     key: 'size', label: 'سایز', type: 'select', icon: 'ruler',
-    options: ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'Free'],
+    options: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Free'],
   },
   packaging: {
     key: 'packaging', label: 'بسته‌بندی', type: 'select', icon: 'box',
