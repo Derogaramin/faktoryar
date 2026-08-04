@@ -44,6 +44,8 @@ export const DEFAULT_SETTINGS = {
     receipt: { pattern: 'RCP-{year}-{seq:4}', prefix: 'RCP', pad: 4, resetYearly: true },
     payment: { pattern: 'PAY-{year}-{seq:4}', prefix: 'PAY', pad: 4, resetYearly: true },
     expense: { pattern: 'EXP-{year}-{seq:3}', prefix: 'EXP', pad: 3, resetYearly: true },
+    cheque: { pattern: 'CH-{year}-{seq:4}', prefix: 'CH', pad: 4, resetYearly: true },
+    journal: { pattern: 'J-{year}-{seq:4}', prefix: 'J', pad: 4, resetYearly: true },
   },
   print: {
     paper: 'A4',
@@ -86,6 +88,11 @@ export const DEFAULT_SETTINGS = {
   },
   backup: { autoBackup: true, autoBackupHours: 24, remindHours: 168, lastAutoAt: null, keepCount: 5 },
   invoice: { defaultDiscount: 0, defaultVat: null, defaultPaymentMethod: 'cash', noteTemplate: '', termsTemplate: '', showQtyInStock: true },
+  reminders: { enabled: true, chequeDays: 7, invoiceDays: 7, stockAlert: true, backupDays: 7 },
+  mouodian: {
+    enabled: false, apiKey: '', endpoint: 'https://api.tax.gov.ir', mode: 'test',
+    sellerTin: '', sellerEin: '', autoSend: false, currency: 'IRR', version: '2',
+  },
 };
 
 /* --------- ثابت‌های دامنه --------- */
@@ -169,6 +176,22 @@ export const USER_ROLES = {
   viewer: { label: 'مشاهده‌گر', level: 10 },
 };
 
+export const CHEQUE_KIND = { receivable: 'دریافتنی', payable: 'پرداختنی' };
+export const CHEQUE_STATUS = {
+  safe: { label: 'در صندوق', color: 'muted' },
+  deposited: { label: 'در جریان وصول', color: 'info' },
+  cleared: { label: 'وصول/پرداخت شده', color: 'success' },
+  bounced: { label: 'برگشت خورده', color: 'danger' },
+  cancelled: { label: 'باطل', color: 'warning' },
+};
+export const CHEQUE_TRANSITIONS = {
+  safe: ['deposit', 'cancel'],
+  deposited: ['clear', 'bounce', 'cancel'],
+  cleared: ['bounce'],
+  bounced: [],
+  cancelled: [],
+};
+
 export const ACCOUNT_TYPES = {
   cash: 'صندوق نقد',
   bank: 'حساب بانکی',
@@ -180,9 +203,9 @@ export const ACCOUNT_TYPES = {
 /** سطوح دسترسی هر نقش (کلیدهای منطقی) */
 export const PERMISSIONS = {
   admin: ['*'],
-  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'settings:view'],
+  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'ledger', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'settings:view'],
   warehouse: ['dashboard', 'inventory', 'stock', 'stocktake', 'products:view', 'production:view', 'reports:inventory'],
-  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view'],
+  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view', 'cheques:view'],
   viewer: ['dashboard', 'reports'],
 };
 
@@ -211,6 +234,7 @@ export const ROUTE_PERMISSIONS = {
 
   products: 'products', categories: 'products', parties: 'parties',
 
+  cheques: 'cheques', ledger: 'ledger', mouodian: 'mouodian',
   settings: 'settings', data: 'data', users: 'users', logs: 'logs',
   guide: 'guide', about: 'guide',
 };
