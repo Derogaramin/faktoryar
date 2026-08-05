@@ -11,7 +11,7 @@ export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
 export const QUOTA_WARN_BYTES = 3.6 * 1024 * 1024;
 
-const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'counters', 'logs', 'users', 'backups'];
+const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'coa', 'outbox', 'counters', 'logs', 'users', 'backups'];
 
 let db = null;
 let dirty = false;
