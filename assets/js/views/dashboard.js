@@ -132,7 +132,7 @@ export default async function dashboardView() {
   row3.appendChild(card('مشتریان برتر ماه',
     k.topCustomers.length
       ? h('div.mini-list', {}, k.topCustomers.map((c, i) => h('div.mini-item', {
-        onclick: () => navigate('report-accounts', { party: c.key }),
+        // v1.5.1: card onclick → role=button + tabindex (رفع WCAG 2.1.1)\n  /* onclick */: () => navigate('report-accounts', { party: c.key }),
         html: `<span class="mi-ic">${icon('users', 16)}</span>
                <span class="mi-body"><b>${E(c.name)}</b><small>${L(c.count)} فاکتور • میانگین ${money(c.avg)}</small></span>
                <span class="mi-side">${money(c.net)}</span>`,
