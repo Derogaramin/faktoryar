@@ -29,12 +29,22 @@ final class Api
 
         // عملیات‌های بدون نیاز به کلید API
         if ($action === 'ping') {
+            // رفع V-05: هشدار CORS باز در پاسخ ping تا کلاینت بتواند به کاربر اطلاع دهد.
+            $warnings = [];
+            if (in_array('*', ALLOWED_ORIGINS, true)) {
+                $warnings[] = 'CORS باز است (ALLOWED_ORIGINS=*)؛ در محیط عملیاتی دامین خود را محدود کنید.';
+            }
+            if (empty(ALLOWED_ORIGINS) && !DEBUG_MODE) {
+                $warnings[] = 'ALLOWED_ORIGINS خالی است؛ کلاینت‌های Cross-Origin متصل نمی‌شوند. install.php را اجرا کنید.';
+            }
             self::ok([
                 'app' => 'faktoryar-api',
                 'version' => APP_VERSION,
                 'time' => date('c'),
                 'php' => PHP_VERSION,
                 'db' => self::dbCheck(),
+                'warnings' => $warnings,
+                'corsOpen' => in_array('*', ALLOWED_ORIGINS, true),
             ]);
         }
 
