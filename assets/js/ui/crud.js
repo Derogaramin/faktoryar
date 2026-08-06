@@ -157,7 +157,10 @@ export function crudManager(config) {
     const values = record ? JSON.parse(JSON.stringify(record)) : {};
     if (isNew && config.defaults) Object.assign(values, typeof config.defaults === 'function' ? config.defaults() : config.defaults);
 
-    const fieldsList = fields.map(f => (typeof f === 'function' ? f(values, isNew) : f)).filter(Boolean);
+    // پیکربندی fields می‌تواند «آرایه» یا «تابع (values, isNew) => آرایه» باشد
+    const fieldsDef = typeof fields === 'function' ? (fields(values, isNew) || []) : (fields || []);
+    const fieldsList = fieldsDef.map(f => (typeof f === 'function' ? f(values, isNew) : f)).filter(Boolean);
+    if (!Array.isArray(fieldsList)) throw new Error('تعریف fields نامعتبر است (باید آرایه یا تابع بازگرداننده آرایه باشد)');
     const fb = formBuilder(fieldsList, values, { columns: formColumns });
 
     const m = modal({
