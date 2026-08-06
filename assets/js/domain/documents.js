@@ -135,8 +135,9 @@ export function postDoc(doc) {
     if (p && p.type === 'service') continue;
     const q = Math.abs(toNumber(it.qty));
     if (!q) continue;
+    // بهای ورودی خرید = قیمت مؤثر خط پس از تخفیف (net ÷ qty) تا میانگین موزون صحیح باشد
     let cost = unitCost(it.productId, doc.warehouseId);
-    if (doc.type === 'purchase' || doc.type === 'purchase_return') cost = toNumber(it.cost || it.price);
+    if (doc.type === 'purchase') cost = toNumber(it.qty) ? round(toNumber(it.net) / toNumber(it.qty), 4) : toNumber(it.price);
     if (!cost) cost = toNumber(it.cost || 0);
     moves.push({
       date: doc.date,
