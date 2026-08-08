@@ -139,6 +139,46 @@ for (const [name, loader, fn, params] of VIEWS) {
   }
 }
 
+// ---- آزمون بازکردن فرم‌های CRUD (رگرسیون: fields تابعی) ----
+const CRUD_VIEWS = [
+  ['categories', () => import('../assets/js/views/basics.js'), 'categoriesView'],
+  ['parties', () => import('../assets/js/views/basics.js'), 'partiesView'],
+  ['warehouses', () => import('../assets/js/views/basics.js'), 'warehousesView'],
+  ['accounts', () => import('../assets/js/views/basics.js'), 'accountsView'],
+];
+for (const [name, loader, fn] of CRUD_VIEWS) {
+  const before = errors.length;
+  try {
+    // پاک‌سازی مودال‌های باقی‌مانده از آزمون‌های قبل
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+    document.body.classList.remove('modal-open');
+    const mod = await loader();
+    const node = await mod[fn]({});
+    content.innerHTML = '';
+    content.appendChild(node);
+    const addBtn = node.querySelector('.ph-actions .btn-primary');
+    if (!addBtn) throw new Error('دکمه افزودن پیدا نشد');
+    addBtn.click();
+    await new Promise(r => setTimeout(r, 60));
+    const backs = document.querySelectorAll('.modal-backdrop');
+    const modalBox = backs.length ? backs[backs.length - 1].querySelector('.modal') : null;
+    if (!modalBox) throw new Error('مودال فرم باز نشد');
+    const inputs = modalBox.querySelectorAll('input,select,textarea').length;
+    if (inputs < 2) throw new Error('فرم خالی است (' + inputs + ' کنترل)');
+    // بستن
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+    document.body.classList.remove('modal-open');
+    if (errors.length > before) throw new Error('خطای کنسول: ' + errors.slice(before).join(' | ').slice(0, 200));
+    pass++;
+    console.log(`  ✓ فرم CRUD باز شد: ${name} (${inputs} کنترل)`);
+  } catch (e) {
+    fail++;
+    console.log(`  ✗ فرم CRUD: ${name} — ${e.message}`);
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+    document.body.classList.remove('modal-open');
+  }
+}
+
 // ---- آزمون نمایش جزئیات یک فاکتور ----
 try {
   const anyDoc = db.query.all('documents').find(d => d.status === 'confirmed' && d.type === 'sale');
