@@ -1423,3 +1423,14 @@ table.items tfoot td { background: var(--table-head); font-weight: 700; padding:
 .hw-prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary), #6f9dff); border-radius: 999px; transition: width .3s; }
 .plan-preview { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .tabs-wrap { display: flex; gap: 5px; flex-wrap: wrap; }
+
+
+/* v1.5.2: بهبود کنتراست به 4.5:1 (WCAG 1.4.3) */
+.mut { color: #5a6275 !important; opacity: 1; }
+.text-muted-contrast { color: #4a5160; }
+.btn-ghost { color: #3a4050; }
+.badge-muted { background: #6b7280; color: #fff; }
+@media (prefers-contrast: high) {
+  * { border-color: #000 !important; }
+  .mut, .small { color: #333 !important; }
+}
