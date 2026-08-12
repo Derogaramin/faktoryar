@@ -4,7 +4,7 @@
  */
 import { query, cmd, touch, emit, repo, settings, nextDocNumber, log } from '../data/db.js';
 import { uid, clone, compact } from '../utils/helpers.js';
-import { toNumber } from '../utils/numbers.js';
+import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, parseJalali } from '../utils/jalaali.js';
 import { computeDoc, normalizeItem } from './costing.js';
 import { postMovements, unpostByRef, getStock, unitCost, ensureIndex } from './inventory.js';
