@@ -111,12 +111,12 @@ elseif ($step === 'form') {
         <div><label>رمز امضای توکن</label><input name="token_secret" value="<?= htmlspecialchars(randomKey(24)) ?>"></div>
       </div>
       <div class="row">
-        <div><label>نام کاربری مدیر</label><input name="admin_user" value="admin"></div>
-        <div><label>گذرواژه مدیر</label><input name="admin_pass" type="text" value="Faktoryar@1404"></div>
+        <div><label>نام کاربری مدیر</label><input name="admin_user" value="admin" required></div>
+        <div><label>گذرواژه مدیر</label><input name="admin_pass" type="password" required minlength="8" placeholder="حداقل ۸ نویسه؛ تصادفی پیشنهاد می‌شود"></div>
       </div>
-      <label>دامین‌های مجاز CORS (با کاما جدا کنید؛ <code>*</code> = همه)</label>
-      <input name="origins" value="*">
-      <p class="note">پس از نصب، این صفحه را حذف کنید و مقدار <b>کلید API</b> را در سامانه (بخش «داده، پشتیبان و سرور») وارد نمایید.</p>
+      <label>دامین‌های مجاز CORS (با کاما جدا کنید؛ <code>*</code> = همه، توصیه نمی‌شود)</label>
+      <input name="origins" placeholder="https://yourdomain.com" required>
+      <p class="note">⚠ گذرواژه را وارد کنید؛ مقدار پیش‌فرض سخت‌کدشده وجود ندارد. پس از نصب، این صفحه را حذف کنید و مقدار <b>کلید API</b> را در سامانه (بخش «داده، پشتیبان و سرور») وارد نمایید.</p>
       <p><button class="btn" type="submit">اعمال پیکربندی و ساخت پایگاه داده</button></p>
     </form>
     <?php
@@ -171,19 +171,24 @@ elseif ($step === 'apply' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $dbName = $post['db_name'] ?? 'faktoryar';
             $pdo->exec("USE `$dbName`");
 
-            // کاربر مدیر
+            // کاربر مدیر — رفع V-03: رمز از کاربر گرفته می‌شود، نه مقدار سخت‌کدشده.
             $adminUser = $post['admin_user'] ?? 'admin';
-            $adminPass = $post['admin_pass'] ?? 'Faktoryar@1404';
+            $adminPass = $post['admin_pass'] ?? '';
+            if (strlen($adminPass) < 8) {
+                throw new RuntimeException('گذرواژه مدیر باید حداقل ۸ نویسه باشد.');
+            }
             $hash = password_hash($adminPass, PASSWORD_BCRYPT, ['cost' => 11]);
             $st = $pdo->prepare('SELECT id FROM fk_users WHERE username = ? LIMIT 1');
             $st->execute([$adminUser]);
             if ($st->fetch()) {
-                $pdo->prepare('UPDATE fk_users SET password_hash = ?, role = "admin", active = 1 WHERE username = ?')->execute([$hash, $adminUser]);
-                say('گذرواژه کاربر مدیر به‌روز شد', true);
+                // به‌روزرسانی + پرچم must_change_password برای الزام تغییر در اولین ورود
+                $pdo->prepare('UPDATE fk_users SET password_hash = ?, role = "admin", active = 1, must_change_password = 1 WHERE username = ?')
+                    ->execute([$hash, $adminUser]);
+                say('گذرواژه کاربر مدیر به‌روز شد (الزام تغییر در اولین ورود)', true);
             } else {
-                $pdo->prepare('INSERT INTO fk_users (username, name, password_hash, role, active) VALUES (?, ?, ?, "admin", 1)')
+                $pdo->prepare('INSERT INTO fk_users (username, name, password_hash, role, active, must_change_password) VALUES (?, ?, ?, "admin", 1, 1)')
                     ->execute([$adminUser, 'مدیر سیستم', $hash]);
-                say('کاربر مدیر ساخته شد', true);
+                say('کاربر مدیر ساخته شد (الزام تغییر در اولین ورود)', true);
             }
 
             echo '<h3>اطلاعات اتصال (برای وارد کردن در سامانه)</h3>';
