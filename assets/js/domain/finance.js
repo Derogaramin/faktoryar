@@ -30,6 +30,8 @@ export function addFinance(data) {
     docId: data.docId || '',
     category: data.category || '',
     note: data.note || '',
+    chequeId: data.chequeId || '',
+    bounce: !!data.bounce,
     auto: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
