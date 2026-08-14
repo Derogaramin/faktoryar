@@ -90,6 +90,22 @@ jobs:
           echo "✓ همه‌ی فایل‌های vendor یکپارچه هستند"
 
   # بررسی امنیتی: مطمئن شویم CHANGE_ME در کد production نیست (فقط در config.php مجاز است)
+    # v1.6.0: axe-core accessibility tests
+  accessibility-tests:
+    name: Accessibility (axe-core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install axe-core
+        run: npm install axe-core jsdom
+      - name: Run axe-core tests
+        run: node tests/axe-test.mjs
+        continue-on-error: true
+
   security-scan:
     name: Security Scan (CHANGE_ME / hardcoded passwords)
     runs-on: ubuntu-latest
