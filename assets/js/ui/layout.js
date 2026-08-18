@@ -9,6 +9,7 @@ import { modal, btn, notify, L } from './components.js';
 import { money } from '../utils/numbers.js';
 import { jFormatLong, jWeekDay, jFormat } from '../utils/jalaali.js';
 import { syncState, testConnection, sync } from '../services/server.js';
+import { refreshBell } from './reminders.js';
 import { storageInfo } from '../data/store.js';
 import { getStock } from '../domain/inventory.js';
 import { canRoute, currentUser } from './auth.js';
@@ -53,8 +54,10 @@ export const NAV = [
   {
     group: 'مالی', items: [
       { key: 'finance', label: 'دریافت و پرداخت', icon: 'cash' },
+      { key: 'cheques', label: 'چک‌ها و سررسیدها', icon: 'clock' },
       { key: 'expenses', label: 'هزینه‌ها', icon: 'wallet' },
       { key: 'accounts', label: 'صندوق و بانک', icon: 'database' },
+      { key: 'ledger', label: 'دفتر کل و ترازنامه', icon: 'book' },
     ],
   },
   {
@@ -81,6 +84,7 @@ export const NAV = [
     group: 'سامانه', items: [
       { key: 'settings', label: 'تنظیمات', icon: 'settings' },
       { key: 'data', label: 'داده، پشتیبان و سرور', icon: 'cloud' },
+      { key: 'mouodian', label: 'سامانه مؤدیان', icon: 'shield' },
       { key: 'users', label: 'کاربران و دسترسی', icon: 'lock' },
       { key: 'logs', label: 'گزارش عملیات', icon: 'history' },
       { key: 'guide', label: 'راهنما و مستندات', icon: 'book' },
@@ -109,6 +113,7 @@ export function buildLayout() {
   app.appendChild(h('div#print-root'));
 
   bindGlobal();
+  document.addEventListener('view-rendered', () => refreshBell());
   return content;
 }
 
@@ -159,6 +164,7 @@ function buildTopbar() {
     </button>
     <div class="tb-spacer"></div>
     <div class="today-box" id="todayBox"></div>
+    <button class="icon-btn ghost bell-btn" id="remindBtn" title="یادآورها و سررسیدها"></button>
     <button class="icon-btn ghost server-btn" id="serverBtn" title="وضعیت سرور"></button>
     <button class="icon-btn ghost" id="quickSale" title="فاکتور فروش جدید (Ctrl+N)">${icon('plus', 19)}</button>
     <button class="icon-btn ghost" id="themeToggle" title="تغییر تم روز/شب"></button>
@@ -209,6 +215,10 @@ function bindGlobal() {
   });
   document.getElementById('themeToggle')?.addEventListener('click', () => { toggleTheme(); refreshTopbar(); });
   document.getElementById('globalSearch')?.addEventListener('click', openGlobalSearch);
+  document.getElementById('remindBtn')?.addEventListener('click', async () => {
+    const { showReminders } = await import('./reminders.js');
+    showReminders();
+  });
   document.getElementById('quickSale')?.addEventListener('click', () => navigate('sale', { new: 1 }));
   document.getElementById('serverBtn')?.addEventListener('click', async () => {
     const s = syncState();
