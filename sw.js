@@ -8,7 +8,7 @@
  *  - درخواست‌های API سرور : همیشه شبکه (بدون کش) تا داده همگام‌سازی کهنه نشود
  */
 
-const VERSION = 'faktoryar-v1.5.0';
+const VERSION = 'faktoryar-v1.6.0';
 const CACHE_APP = VERSION + '-app';
 const CACHE_STATIC = VERSION + '-static';
 

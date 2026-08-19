@@ -7,7 +7,7 @@ import { clone, sizeOf, humanSize } from '../utils/helpers.js';
 import { hashPin } from '../utils/sha256.js';
 import { encodeSecret, isEncoded } from '../utils/secret.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 export const STORAGE_KEY = 'faktoryar_db_v1';
 export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
