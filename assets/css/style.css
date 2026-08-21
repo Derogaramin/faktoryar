@@ -1434,3 +1434,25 @@ table.items tfoot td { background: var(--table-head); font-weight: 700; padding:
   * { border-color: #000 !important; }
   .mut, .small { color: #333 !important; }
 }
+
+
+/* v1.6.1: چیدمان موبایل‌اول — responsive breakpoints */
+@media (max-width: 768px) {
+  .sidebar { transform: translateX(100%); transition: transform 0.3s; position: fixed; top: 0; right: 0; height: 100vh; z-index: 1000; }
+  .sidebar.open { transform: translateX(0); }
+  .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 999; }
+  .sidebar-backdrop.show { display: block; }
+  .menu-toggle { display: flex !important; }
+  .main-content { margin-right: 0 !important; }
+  .page-header .actions { flex-wrap: wrap; gap: 8px; }
+  .data-table { font-size: 13px; }
+  .data-table th, .data-table td { padding: 6px 8px; }
+  .kpi-grid { grid-template-columns: 1fr 1fr !important; }
+  .row-flex { flex-direction: column; }
+  .modal { width: 95vw !important; max-width: 95vw !important; }
+}
+@media (max-width: 480px) {
+  .kpi-grid { grid-template-columns: 1fr !important; }
+  .hide-mobile { display: none !important; }
+}
+.menu-toggle { display: none; background: none; border: none; cursor: pointer; padding: 8px; font-size: 24px; }
