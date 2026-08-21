@@ -82,13 +82,16 @@ export function computeDoc(items, opts = {}) {
   const baseAfterLine = round(sumGross - sumLineDiscount);
 
   // تخفیف کلی سند
+  // نکته (رفع نقد ۰۱-۵-۷): شرط قبلی (vatEnabled || true) همیشه درست بود و
+  // vatEnabled نادیده گرفته می‌شد. تخفیف کل سند فارغ از فعال بودن VAT اعمال
+  // می‌شود، چون تخفیف جزء مبلغ قراردادی است نه محاسبه‌ی مالیاتی. شرط به‌صورت
+  // صریح و بدون عبارت زائد بازنویسی شد.
   const docDiscountPercent = toNumber(opts.discountPercent, 0);
   const docDiscountAmount = roundTo(toNumber(opts.discountAmount, 0), rt);
-  let docDiscount = 0;
-  if (vatEnabled || true) {
-    docDiscount = roundTo(baseAfterLine * docDiscountPercent / 100, rt) + docDiscountAmount;
-  }
-  docDiscount = Math.min(docDiscount, baseAfterLine);
+  const docDiscount = Math.min(
+    roundTo(baseAfterLine * docDiscountPercent / 100, rt) + docDiscountAmount,
+    baseAfterLine
+  );
 
   // تسهیم تخفیف کل روی ردیف‌ها
   if (docDiscount > 0 && rows.length) {
