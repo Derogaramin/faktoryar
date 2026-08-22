@@ -27,6 +27,9 @@ const V = {
   production: () => import('./views/production.js'),
   bom: () => import('./views/bom.js'),
   finance: () => import('./views/finance.js'),
+  cheques: () => import('./views/cheques.js'),
+  ledger: () => import('./views/ledger.js'),
+  mouodian: () => import('./views/mouodian.js'),
   reports: () => import('./views/reports.js'),
   settings: () => import('./views/settings.js'),
   data: () => import('./views/data.js'),
@@ -63,6 +66,9 @@ const ROUTES = {
   bom: wrap(V.bom),
 
   finance: wrap(V.finance, 'financeView'),
+  cheques: wrap(V.cheques),
+  ledger: wrap(V.ledger),
+  mouodian: wrap(V.mouodian),
   expenses: wrap(V.finance, 'expensesView'),
   accounts: wrap(V.basics, 'accountsView'),
 
