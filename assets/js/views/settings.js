@@ -20,6 +20,7 @@ const SECTIONS = [
   { key: 'numbering', label: 'شماره‌گذاری اسناد', icon: 'list' },
   { key: 'print', label: 'قالب چاپ و فاکتور', icon: 'print' },
   { key: 'inventory', label: 'انبار و بهایابی', icon: 'box' },
+  { key: 'reminders', label: 'یادآورها', icon: 'clock' },
   { key: 'theme', label: 'ظاهر و تم', icon: 'sun' },
   { key: 'backup', label: 'پشتیبان‌گیری', icon: 'cloud' },
   { key: 'security', label: 'امنیت و کاربران', icon: 'lock' },
@@ -316,6 +317,30 @@ export default async function settingsView(params = {}) {
           });
           log('ویرایش تنظیمات انبار', 'settings', '', v.method);
           notify.success('تنظیمات انبار ذخیره شد');
+          render();
+        },
+      });
+    },
+
+    /* ---------- یادآورها ---------- */
+    reminders() {
+      const r = settings().reminders || {};
+      return settingsForm({
+        title: 'یادآورها و سررسیدها',
+        subtitle: 'یادآورها در زنگوله نوار بالا و داشبورد نمایش داده می‌شوند: چک‌های نزدیک سررسید/معوق، فاکتورهای سررسید گذشته، کالاهای رو به اتمام و یادآوری پشتیبان‌گیری.',
+        columns: 2,
+        fields: [
+          { name: 'enabled', label: 'فعال‌بودن یادآورها', type: 'switch', onLabel: 'فعال' },
+          { name: 'chequeDays', label: 'هشدار چک‌ها (چند روز پیش از سررسید)', type: 'number', localized: false },
+          { name: 'invoiceDays', label: 'هشدار فاکتورهای سررسید (چند روز)', type: 'number', localized: false },
+          { name: 'backupDays', label: 'یادآوری پشتیبان (چند روز پس از آخرین)', type: 'number', localized: false },
+          { name: 'stockAlert', label: 'هشدار کالاهای رو به اتمام', type: 'switch', onLabel: 'نمایش داده شود' },
+        ],
+        values: { enabled: r.enabled !== false, chequeDays: r.chequeDays ?? 7, invoiceDays: r.invoiceDays ?? 7, backupDays: r.backupDays ?? 7, stockAlert: r.stockAlert !== false },
+        onSave: v => {
+          setSettings({ reminders: { enabled: !!v.enabled, chequeDays: toNumber(v.chequeDays) || 7, invoiceDays: toNumber(v.invoiceDays) || 7, backupDays: toNumber(v.backupDays) || 7, stockAlert: !!v.stockAlert } });
+          log('ویرایش تنظیمات یادآورها', 'settings', '', '');
+          notify.success('تنظیمات یادآورها ذخیره شد');
           render();
         },
       });
