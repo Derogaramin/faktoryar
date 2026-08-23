@@ -252,3 +252,68 @@ table.sums tr.due td { background: #fff4f4 !important; color: #b02020 !important
 .label-box .bc-wrap { display: block; margin-top: 4px; }
 
 .label-grid { display: flex; flex-wrap: wrap; gap: 0; }
+
+/* ==================================================================
+   تنظیم جدول‌ها برای کاغذهای کوچک (A5 و رسید ۸ سانتی‌متری)
+   ================================================================== */
+
+/* ---------- A5 ---------- */
+.sheet[data-paper="A5"] table.inv-items { font-size: 8.7px; }
+.sheet[data-paper="A5"] table.inv-items thead th { padding: 4px 3px; font-size: 8.2px; }
+.sheet[data-paper="A5"] table.inv-items tbody td { padding: 3.5px 3px; }
+.sheet[data-paper="A5"] table.kv { font-size: 9px; }
+.sheet[data-paper="A5"] table.kv2 { font-size: 8.8px; }
+.sheet[data-paper="A5"] table.kv2 th, .sheet[data-paper="A5"] table.kv2 td { padding: 2px 6px; }
+.sheet[data-paper="A5"] .inv-foot { grid-template-columns: 1fr 175px; gap: 8px; }
+.sheet[data-paper="A5"] table.sums td { padding: 3px 7px; font-size: 9px; }
+.sheet[data-paper="A5"] table.sums tr.grand td { font-size: 10.5px; }
+.sheet[data-paper="A5"] .note-box { font-size: 8.6px; padding: 4px 7px; }
+.sheet[data-paper="A5"] .words { font-size: 9px; }
+.sheet[data-paper="A5"] .inv-sign { min-height: 54px; gap: 8px; margin-top: 10px; }
+.sheet[data-paper="A5"] .sign-box { min-height: 54px; }
+.sheet[data-paper="A5"] .inv-company h1 { font-size: 12.5px; }
+.sheet[data-paper="A5"] .inv-type { font-size: 12px; }
+.sheet[data-paper="A5"] .inv-logo, .sheet[data-paper="A5"] .inv-logo-ph { width: 48px; height: 48px; flex-basis: 48px; }
+.sheet[data-paper="A5"] .rep-table { font-size: 8.6px; }
+.sheet[data-paper="A5"] .rep-head h1 { font-size: 12px; }
+.sheet[data-paper="A5"] .rep-title { font-size: 11px; }
+
+/* ---------- رسید حرارتی ۸ سانتی‌متری ---------- */
+.sheet[data-paper="80mm"] table.inv-items { font-size: 8.4px; table-layout: auto; }
+.sheet[data-paper="80mm"] table.inv-items thead th { padding: 3px 2px; font-size: 7.8px; white-space: normal; }
+.sheet[data-paper="80mm"] table.inv-items tbody td { padding: 3px 2px; white-space: normal; word-break: break-word; }
+/* ستون‌های غیرضروری در رسید حرارتی پنهان می‌شوند:
+   ۲=کد، ۴=واحد، ۷=تخفیف، ۹=مالیات (ستون ۹ در حالت حرارتی اصلاً ساخته نمی‌شود) */
+.sheet[data-paper="80mm"] table.inv-items :is(th, td):nth-child(2),
+.sheet[data-paper="80mm"] table.inv-items :is(th, td):nth-child(4),
+.sheet[data-paper="80mm"] table.inv-items :is(th, td):nth-child(7) { display: none; }
+.sheet[data-paper="80mm"] table.inv-items tbody td.n { text-align: left; direction: ltr; font-size: 8.2px; }
+.sheet[data-paper="80mm"] table.inv-items thead th.n { text-align: left; }
+.sheet[data-paper="80mm"] .inv-foot { grid-template-columns: 1fr; }
+.sheet[data-paper="80mm"] table.sums td { padding: 3px 5px; font-size: 8.8px; }
+.sheet[data-paper="80mm"] table.sums tr.grand td { font-size: 10px; }
+.sheet[data-paper="80mm"] .note-box { font-size: 8px; padding: 4px 6px; }
+.sheet[data-paper="80mm"] .words { font-size: 8.4px; }
+.sheet[data-paper="80mm"] table.kv th { width: 46%; font-size: 8.4px; }
+.sheet[data-paper="80mm"] table.kv td { font-size: 8.6px; }
+.sheet[data-paper="80mm"] table.kv2 th, .sheet[data-paper="80mm"] table.kv2 td { padding: 2px 4px; font-size: 8.4px; }
+.sheet[data-paper="80mm"] table.kv2 th { width: 40%; }
+.sheet[data-paper="80mm"] .inv-company h1 { font-size: 11.5px; }
+.sheet[data-paper="80mm"] .inv-company .small { font-size: 8px; }
+.sheet[data-paper="80mm"] .inv-type { font-size: 11px; padding: 3px 6px; }
+.sheet[data-paper="80mm"] .party-t { font-size: 9px; padding: 3px 6px; }
+.sheet[data-paper="80mm"] .inv-meta { font-size: 7.6px; gap: 8px; }
+.sheet[data-paper="80mm"] .inv-sign { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.sheet[data-paper="80mm"] .sign-box { min-height: 44px; }
+.sheet[data-paper="80mm"] .sign-box span { font-size: 8px; }
+.sheet[data-paper="80mm"] .inv-barcode svg { max-width: 66mm; }
+.sheet[data-paper="80mm"] .rep-table { font-size: 8.2px; }
+.sheet[data-paper="80mm"] .rep-table thead th { padding: 3px 2px; font-size: 7.8px; white-space: normal; }
+.sheet[data-paper="80mm"] .rep-table tbody td { padding: 3px 2px; word-break: break-word; }
+
+/* جدول‌های گزارش در چاپ: شکستن مجاز بین سطرها، نه داخل سطر */
+@media print {
+  table.inv-items tbody tr, table.dt tbody tr, .rep-table tbody tr { page-break-inside: avoid; }
+  table.inv-items thead, .rep-table thead { display: table-header-group; }
+  .dt-scroll { overflow: visible !important; max-height: none !important; }
+}
