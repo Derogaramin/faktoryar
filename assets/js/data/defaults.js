@@ -184,8 +184,17 @@ export const CHEQUE_STATUS = {
   bounced: { label: 'برگشت خورده', color: 'danger' },
   cancelled: { label: 'باطل', color: 'warning' },
 };
+/@ چک دریافتنی: ابتدا سپرده‌شدن، سپس وصول */
 export const CHEQUE_TRANSITIONS = {
   safe: ['deposit', 'cancel'],
+  deposited: ['clear', 'bounce', 'cancel'],
+  cleared: ['bounce'],
+  bounced: [],
+  cancelled: [],
+};
+/** چک پرداختنی: تحویل و تسویه مستقیم هم مجاز است */
+export const CHEQUE_TRANSITIONS_PAYABLE = {
+  safe: ['deposit', 'clear', 'cancel'],
   deposited: ['clear', 'bounce', 'cancel'],
   cleared: ['bounce'],
   bounced: [],
