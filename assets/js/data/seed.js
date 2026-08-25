@@ -9,6 +9,7 @@ import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, toJalali, pad, jalaliToDate } from '../utils/jalaali.js';
 import { postMovement, getStock, manualMovement, transferStock } from '../domain/inventory.js';
 import { saveDoc } from '../domain/documents.js';
+import { addCheque, transition } from '../domain/cheques.js';
 import { addFinance } from '../domain/finance.js';
 import { saveOrder } from '../domain/production.js';
 
@@ -305,7 +306,51 @@ function seedTimeline() {
     i++;
   }
   seedDraftDocuments(dstr(end));
+
+  // چک‌های دریافتنی/پرداختنی با وضعیت‌های گوناگون
+  seedCheques(dstr(end), customers, Object.values(suppliers));
   touch(true);
+}
+
+/* ---------- چک‌های نمونه ---------- */
+function seedCheques(today, customers, supplierIds) {
+  const mk = (offsetDays, kind, party, status) => {
+    const due = addDaysJ(today, offsetDays);
+    const issue = addDaysJ(today, offsetDays - ri(30, 90));
+    const c = addCheque({
+      kind, partyId: party, amount: ri(8, 90) * 1000000,
+      issueDate: issue, dueDate: due,
+      chequeNo: String(ri(1000000, 9999999)),
+      sayadId: String(ri(1000000000000000, 9999999999999999)),
+      bank: pick(['ملت', 'ملی', 'سامان', 'پاسارگاد', 'صادرات', 'تجارت']),
+      branch: 'شعبه مرکزی',
+      note: pick(['بابت تسویه فاکتور', 'قرارداد شماره ۱۲', 'پرداخت علی‌الحساب', '']),
+    });
+    try {
+      if (status === 'deposited') transition(c.id, 'deposit', { date: addDaysJ(issue, 2) });
+      if (status === 'cleared') {
+        transition(c.id, 'deposit', { date: addDaysJ(issue, 2) });
+        transition(c.id, 'clear', { date: due <= today ? due : today });
+      }
+      if (status === 'bounced') {
+        transition(c.id, 'deposit', { date: addDaysJ(issue, 2) });
+        transition(c.id, 'clear', { date: due <= today ? due : today });
+        transition(c.id, 'bounce', { date: addDaysJ(due, 3), note: 'کسری موجودی حساب صادرکننده' });
+      }
+    } catch (e) { /* چشم‌پوشی */ }
+    return c;
+  };
+  mk(-12, 'receivable', pick(customers), 'safe');
+  mk(-3, 'receivable', pick(customers), 'deposited');
+  mk(2, 'receivable', pick(customers), 'safe');
+  mk(6, 'receivable', pick(customers), 'deposited');
+  mk(25, 'receivable', pick(customers), 'safe');
+  mk(-40, 'receivable', pick(customers), 'cleared');
+  mk(-25, 'receivable', pick(customers), 'bounced');
+  mk(-8, 'payable', pick(supplierIds), 'safe');
+  mk(4, 'payable', pick(supplierIds), 'safe');
+  mk(18, 'payable', pick(supplierIds), 'deposited');
+  mk(-30, 'payable', pick(supplierIds), 'cleared');
 }
 
 /** خرید مواد برای رساندن موجودی به سطح امن */
