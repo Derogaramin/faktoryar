@@ -8,7 +8,7 @@ import { query, cmd, touch, emit, repo, settings, log, nextDocNumber } from '../
 import { uid } from '../utils/helpers.js';
 import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, jalaliToDate, daysBetween, parseJalali } from '../utils/jalaali.js';
-import { CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS } from '../data/defaults.js';
+import { CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS, CHEQUE_TRANSITIONS_PAYABLE } from '../data/defaults.js';
 import { addFinance } from './finance.js';
 
 const cmp = (a, b) => {
@@ -69,10 +69,16 @@ export function updateCheque(id, patch) {
 
 /* ---------------- تغییر وضعیت ---------------- */
 
+/** عملیات‌های مجاز برای چک بر اساس نوع و وضعیت */
+export function allowedActions(cheque) {
+  const map = cheque.kind === 'payable' ? CHEQUE_TRANSITIONS_PAYABLE : CHEQUE_TRANSITIONS;
+  return map[cheque.status] || [];
+}
+
 export function transition(id, action, opts = {}) {
   const c = query.find('cheques', id);
   if (!c) throw new Error('چک یافت نشد');
-  const allowed = CHEQUE_TRANSITIONS[c.status] || [];
+  const allowed = allowedActions(c);
   if (!allowed.includes(action)) {
     throw new Error(`انتقال «${c.status}» → «${action}» مجاز نیست`);
   }
@@ -231,4 +237,4 @@ export function dueReminders(days = 7) {
     .sort((a, b) => a._days - b._days);
 }
 
-export { CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS, cmp };
+export { CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS, CHEQUE_TRANSITIONS_PAYABLE, cmp };
