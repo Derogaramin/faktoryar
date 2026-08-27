@@ -181,7 +181,7 @@ function movementLines(m) {
       return lines;
     }
     case 'receipt': return isIn ? [L('1200', amount, 0), L('2600', 0, amount)] : [L('2600', amount, 0), L('1200', 0, amount)];
-    case 'issue': return isIn ? [L('5500', amount, 0), L('1200', 0, amount)] : [L('1200', amount, 0), L('5500', 0, amount)];
+    case 'issue': return isIn ? [L('1200', amount, 0), L('5500', 0, amount)] : [L('5500', amount, 0), L('1200', 0, amount)];
     case 'adjustment': return isIn ? [L('1200', amount, 0), L('5500', 0, amount)] : [L('5500', amount, 0), L('1200', 0, amount)];
     default: return [];
   }
@@ -374,12 +374,16 @@ export function balanceSheet({ asOf = jFormat(new Date()), from = '' } = {}) {
 export function incomeStatement({ from = '', to = '' } = {}) {
   const tb = trialBalance({ from, to });
   const pick = (types) => tb.rows.filter(r => types.includes(r.type));
-  const revenue = pick(['revenue']).reduce((a, r) => a + (r.nature === 'credit' ? r.balance : -r.balance), 0);
+  const signed = (r) => (r.nature === 'credit' ? r.balance : -r.balance);
+  const salesRevenue = pick(['revenue']).filter(r => r.code !== '4200').reduce((a, r) => a + signed(r), 0);
+  const otherRevenue = pick(['revenue']).filter(r => r.code === '4200').reduce((a, r) => a + signed(r), 0);
+  const revenue = salesRevenue + otherRevenue;
   const cogs = pick(['cogs']).reduce((a, r) => a + (r.nature === 'debit' ? r.balance : -r.balance), 0);
   const expenses = pick(['expense']).reduce((a, r) => a + (r.nature === 'debit' ? r.balance : -r.balance), 0);
   return {
-    revenue: round(revenue), cogs: round(cogs), expenses: round(expenses),
-    grossProfit: round(revenue - cogs),
+    revenue: round(revenue), salesRevenue: round(salesRevenue), otherRevenue: round(otherRevenue),
+    cogs: round(cogs), expenses: round(expenses),
+    grossProfit: round(salesRevenue - cogs),
     netProfit: round(revenue - cogs - expenses),
     rows: tb.rows.filter(r => ['revenue', 'cogs', 'expense'].includes(r.type)),
   };
