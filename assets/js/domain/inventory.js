@@ -116,7 +116,6 @@ export function unpostByRef(refId, reason = 'cancelled') {
   ensureIndex();
   const moves = query.where('movements', m => m.refId === refId && m.type !== 'cancelled');
   for (const m of moves) {
-    const rev = MOVEMENT_TYPES[m.type] ? m.type : 'receipt';
     postMovement({
       date: m.date,
       type: reason === 'cancelled' ? 'cancelled' : 'adjustment',
@@ -127,6 +126,7 @@ export function unpostByRef(refId, reason = 'cancelled') {
       unitCost: toNumber(m.unitCost),
       refId: m.refId,
       refNumber: m.refNumber,
+      refType: m.type,
       note: `برگشت سند (${reason}) — ${m.id}`,
     });
   }
