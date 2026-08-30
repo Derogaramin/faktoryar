@@ -11,7 +11,8 @@ import { storageInfo } from '../data/store.js';
 
 const E = escapeHtml;
 
-export default function notFound(route = '') {
+export default function notFound(params = {}, key = '') {
+  const route = typeof params === 'string' ? params : (key || '');
   const page = h('div.page');
   page.appendChild(card('بخش یافت نشد', h('div.empty', {
     html: `<div class="empty-ic">${icon('alert', 46)}</div>
