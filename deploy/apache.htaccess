@@ -1,0 +1,132 @@
+# =====================================================================
+#  فاکتوریار — .htaccess ریشه (Apache)
+# ---------------------------------------------------------------------
+#  این فایل در ریشه‌ی document_root قرار می‌گیرد و:
+#   • هدرهای امنیتی را اضافه می‌کند
+#   • فشرده‌سازی gzip را فعال می‌کند
+#   • کش دارایی‌های ایستا را تنظیم می‌کند
+#   • ناوبری SPA را (در صورت نیاز) هدایت می‌کند
+#   • فایل‌های حساس را مخفی می‌کند
+#
+#  توجه: برای فعال‌سازی، ماژول‌های زیر باید در آپاچی فعال باشند:
+#     sudo a2enmod rewrite headers deflate expires
+#  و در VirtualHost: AllowOverride All
+# =====================================================================
+
+# ─────────────── ۱. تنظیمات پایه ───────────────
+Options -Indexes +FollowSymLinks
+ServerSignature Off
+AddDefaultCharset UTF-8
+
+# محدودیت بدنه درخواست (هماهنگ با MAX_BODY_BYTES = 64MB)
+LimitRequestBody 67108864
+
+# ─────────────── ۲. هدرهای امنیتی ───────────────
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
+    # HSTS — فقط روی HTTPS فعال شود (در صورت استفاده از HTTPS، کامنت را بردارید)
+    # Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+
+    # حذف هدرهای نشت‌دهنده
+    Header always unset X-Powered-By
+    Header always unset Server
+</IfModule>
+
+# ─────────────── ۳. فشرده‌سازی gzip ───────────────
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE \
+        text/html text/plain text/xml text/css text/javascript \
+        application/javascript application/json application/xml \
+        application/manifest+json font/woff2 image/svg+xml
+    # اگر مرورگر gzip را نمی‌پذیرد، چیزی فشرده نکن
+    BrowserMatch ^Mozilla/4 gzip-only-text/html
+    BrowserMatch ^Mozilla/4\.0[678] no-gzip
+    BrowserMatch \bMSIE !no-gzip !gzip-only-text/html
+</IfModule>
+
+# ─────────────── ۴. کش دارایی‌های ایستا ───────────────
+<IfModule mod_expires.c>
+    ExpiresActive On
+    # HTML بدون کش (برای آپدیت سریع PWA)
+    ExpiresByType text/html                 "access plus 0 seconds"
+    # CSS و JS با کش طولانی (با hash در URL؛ برای PWA مهم)
+    ExpiresByType text/css                  "access plus 1 year"
+    ExpiresByType application/javascript    "access plus 1 year"
+    ExpiresByType text/javascript           "access plus 1 year"
+    # فونت‌ها
+    ExpiresByType font/woff2                "access plus 1 year"
+    ExpiresByType font/woff                 "access plus 1 year"
+    ExpiresByType application/font-woff     "access plus 1 year"
+    # تصاویر
+    ExpiresByType image/svg+xml             "access plus 1 month"
+    ExpiresByType image/png                 "access plus 1 month"
+    ExpiresByType image/jpeg                "access plus 1 month"
+    ExpiresByType image/webp                "access plus 1 month"
+    ExpiresByType image/x-icon              "access plus 1 year"
+    # Manifest با کش کوتاه
+    ExpiresByType application/manifest+json "access plus 1 day"
+</IfModule>
+
+# ─────────────── ۵. محافظت از فایل‌های حساس ───────────────
+# جلوگیری از دسترسی مستقیم وب به فایل‌های PHP داخلی و فایل اسکیمای DB
+<FilesMatch "^(config|db|auth|install|make-password|check)\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "\.(sql|md|json|lock)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# فایل‌های مخفی (., .env, .git و غیره)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# ─────────────── ۶. ناوبری SPA و service worker ───────────────
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # انتقال امن HTTP → HTTPS (اگر SSL فعال است، کامنت را بردارید)
+    # RewriteCond %{HTTPS} off
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # مسیرهای API سرور را دست‌نخورده بگذار
+    RewriteRule ^server/ - [L]
+
+    # اگر فایل یا پوشه وجود ندارد، به index.html برگرد (SPA fallback)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /index.html [L]
+</IfModule>
+
+# ─────────────── ۷. CORS برای manifest و sw ───────────────
+<IfModule mod_headers.c>
+    <FilesMatch "\.(webmanifest|js)$">
+        Header set Access-Control-Allow-Origin "self"
+    </FilesMatch>
+</IfModule>
+
+# ─────────────── ۸. MIME صحیح برای PWA ───────────────
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+    AddType font/woff2                  .woff2
+    AddType application/javascript      .mjs
+</IfModule>

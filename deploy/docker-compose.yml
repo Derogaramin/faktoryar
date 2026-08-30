@@ -1,0 +1,137 @@
+# =====================================================================
+#  فاکتوریار — docker-compose.yml عملیاتی
+# ---------------------------------------------------------------------
+#  سه کانتینر:
+#    • web        → Apache + PHP 8.2 + برنامه
+#    • db         → MySQL 8.0  (پایگاه داده همگام‌سازی)
+#    • phpmyadmin → رابط مدیریت پایگاه داده (فقط برای staging/توسعه)
+#
+#  راه‌اندازی:
+#     1) فایل .env بسازید (نمونه: deploy/.env.example)
+#     2) docker compose up -d
+#     3) http://localhost:8080        → برنامه
+#        http://localhost:8081        → phpMyAdmin
+#
+#  توصیه‌های عملیاتی:
+#    • برای محیط عملیاتی، phpmyadmin را روی شبکه داخلی نگه دارید یا
+#      اصلاً expose نکنید (ports: را حذف کنید).
+#    • رمزهای عبور حتماً از فایل .env خوانده شوند — هرگز در این فایل
+#      هاردکد نشوند.
+#    • قبل از up اولین بار: `docker compose run --rm web php server/make-password.php --key`
+#      تا کلیدهای امنیتی تولید شوند.
+# =====================================================================
+services:
+  # ─────────────────────── وب + PHP ───────────────────────
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: faktoryar:1.4.0
+    container_name: faktoryar-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    environment:
+      # اتصال به پایگاه داده (نام سرویس db به عنوان hostname)
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: "${DB_NAME:-faktoryar}"
+      DB_USER: "${DB_USER:-faktoryar}"
+      DB_PASS: "${DB_PASSWORD:?DB_PASSWORD در .env الزامی است}"
+      # اسرار امنیتی — حتماً در .env تنظیم شوند
+      API_KEY: "${API_KEY:?API_KEY در .env الزامی است}"
+      TOKEN_SECRET: "${TOKEN_SECRET:?TOKEN_SECRET در .env الزامی است}"
+      # رفتار entrypoint
+      WAIT_FOR_DB: "1"
+      AUTO_INIT_DB: "1"
+      REMOVE_INSTALL_PHP: "${REMOVE_INSTALL_PHP:-1}"
+    volumes:
+      # لاگ‌های آپاچی روی هاست (برای مانیتورینگ آسان‌تر)
+      - ./logs/apache:/var/log/apache2
+      # آپلودهای کاربر (اگر در آینده اضافه شد) و rate-limit
+      - web_ratelimit:/var/www/html/server/.ratelimit
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - faktoryar-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/server/check.php?health=1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ─────────────────────── پایگاه داده ───────────────────────
+  db:
+    image: mysql:8.0
+    container_name: faktoryar-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+      - --max_connections=200
+      - --innodb_buffer_pool_size=512M
+      - --innodb_log_file_size=128M
+      - --slow_query_log=ON
+      - --long_query_time=2
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD در .env الزامی است}"
+      MYSQL_DATABASE: "${DB_NAME:-faktoryar}"
+      MYSQL_USER: "${DB_USER:-faktoryar}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD در .env الزامی است}"
+      TZ: "Asia/Tehran"
+    volumes:
+      - db_data:/var/lib/mysql
+      # schema.sql در اولین راه‌اندازی به‌صورت خودکار اجرا می‌شود
+      # (دو خط اول که CREATE DATABASE/USE است باید حذف شوند — نسخه‌ی اصلاح‌شده)
+      - ../server/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./mysql/conf.d:/etc/mysql/conf.d:ro
+      - ./logs/mysql:/var/log/mysql
+    ports:
+      # در محیط عملیاتی این پورت را expose نکنید!
+      - "${DB_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - faktoryar-net
+
+  # ─────────────────────── phpMyAdmin ───────────────────────
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: faktoryar-pma
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: db
+      PMA_PORT: "3306"
+      PMA_USER: root
+      PMA_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD در .env الزامی است}"
+      UPLOAD_LIMIT: "256M"
+      # در محیط عملیاتی، احراز هویت phpMyAdmin را با htaccess هم پوشش دهید
+    ports:
+      - "${PMA_PORT:-8081}:80"
+    networks:
+      - faktoryar-net
+    profiles:
+      # فقط با `docker compose --profile admin up` فعال می‌شود
+      # تا به‌صورت پیش‌فرض در محیط عملیاتی بالا نیاید
+      - admin
+
+# ─────────────────────── شبکه و حجم‌ها ───────────────────────
+networks:
+  faktoryar-net:
+    driver: bridge
+
+volumes:
+  db_data:
+    driver: local
+  web_ratelimit:
+    driver: local
