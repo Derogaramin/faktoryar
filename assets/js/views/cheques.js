@@ -3,10 +3,10 @@
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
 import { repo, query, settings } from '../data/db.js';
-import { money, num, toNumber, round, qty as qtyFmt } from '../utils/numbers.js';
+import { money, toNumber, round, qty as qtyFmt } from '../utils/numbers.js';
 import { jFormat, daysBetween } from '../utils/jalaali.js';
-import { pageHeader, card, toolbar, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, tabs, datePicker, statGrid, kpi, L, statusBadge } from '../ui/components.js';
-import { listCheques, addCheque, updateCheque, transition, removeCheque, chequeSummary, CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS } from '../domain/cheques.js';
+import { pageHeader, card, toolbar, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, tabs, datePicker, statGrid, kpi, L } from '../ui/components.js';
+import { listCheques, addCheque, updateCheque, transition, removeCheque, chequeSummary, allowedActions, CHEQUE_KIND, CHEQUE_STATUS } from '../domain/cheques.js';
 import { defaultAccountId } from '../domain/finance.js';
 import { exportRowsCSV, exportRowsToXLSX, exportRowsXML } from '../services/io.js';
 import { navigate } from '../router.js';
@@ -95,7 +95,7 @@ export default async function chequesView(params = {}) {
 
   function rowActions(r) {
     const acts = [{ icon: 'eye', title: 'مشاهده و تاریخچه', variant: 'soft', onClick: () => showDetail(r) }];
-    const allowed = CHEQUE_TRANSITIONS[r.status] || [];
+    const allowed = allowedActions(r);
     if (allowed.includes('deposit')) acts.push({ icon: 'database', title: ACTION_LABEL.deposit, variant: 'success', onClick: () => doTransition(r, 'deposit') });
     if (allowed.includes('clear')) acts.push({ icon: 'check', title: ACTION_LABEL.clear, variant: 'success', onClick: () => doTransition(r, 'clear') });
     if (allowed.includes('bounce')) acts.push({ icon: 'alert', title: ACTION_LABEL.bounce, variant: 'danger', onClick: () => doTransition(r, 'bounce') });
