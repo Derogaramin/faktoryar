@@ -156,6 +156,19 @@ export default async function dashboardView() {
     { actions: [btn('فهرست فاکتورها', { size: 'sm', variant: 'ghost', onClick: () => navigate('sale') })] }));
   page.appendChild(row4);
 
+  /* ---------- یادآورها و سررسیدها ---------- */
+  const remList = (await import('../domain/reminders.js')).reminders().slice(0, 6);
+  if (remList.length) {
+    page.appendChild(card('یادآورها و سررسیدها',
+      h('div.mini-list', {}, remList.map(r => h('div.mini-item', {
+        onclick: () => navigate(r.route, r.params || {}),
+        html: `<span class="mi-ic" style="background:var(--${r.severity === 'danger' ? 'danger' : r.severity === 'warning' ? 'warning' : 'info'}-soft);color:var(--${r.severity === 'danger' ? 'danger' : r.severity === 'warning' ? 'warning' : 'info'})">${icon(r.icon || 'clock', 16)}</span>
+               <span class="mi-body"><b>${escapeHtml(r.title)}</b><small>${escapeHtml(r.detail)}</small></span>
+               <span class="mi-side">${r.amount ? money(r.amount, { noSymbol: true }) : ''}<br><small class="mut">${L(r.date)}</small></span>`,
+      }))),
+      { actions: [btn('همه یادآورها', { icon: 'clock', size: 'sm', variant: 'ghost', onClick: async () => { const { showReminders } = await import('../ui/reminders.js'); showReminders(); } })] }));
+  }
+
   /* ---------- دسترسی سریع ---------- */
   page.appendChild(card('دسترسی سریع', quickActions()));
 
