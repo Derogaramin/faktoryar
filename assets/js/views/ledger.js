@@ -202,7 +202,7 @@ export default async function ledgerView(params = {}) {
     const wrap = h('div.stack');
     wrap.appendChild(filterBar());
     wrap.appendChild(statGrid([
-      kpi({ title: 'درآمدها', value: money(is.revenue), icon: 'cart', color: 'primary' }),
+      kpi({ title: 'درآمد فروش', value: money(is.salesRevenue), sub: `سایر درآمدها: ${money(is.otherRevenue)}`, icon: 'cart', color: 'primary' }),
       kpi({ title: 'بهای تمام‌شده', value: money(is.cogs), icon: 'box', color: 'warning' }),
       kpi({ title: 'هزینه‌های عملیاتی', value: money(is.expenses), icon: 'wallet', color: 'danger' }),
       kpi({ title: 'سود (زیان) خالص', value: money(is.netProfit), sub: `حاشیه: ${percent(is.revenue ? is.netProfit / is.revenue * 100 : 0, 1)}`, icon: is.netProfit >= 0 ? 'arrowUp' : 'arrowDown', color: is.netProfit >= 0 ? 'success' : 'danger' }),
