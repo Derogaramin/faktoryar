@@ -93,7 +93,7 @@ const ROUTES = {
   users: wrap(V.users),
   logs: wrap(V.logs),
   guide: wrap(V.guide),
-  about: wrap(V.about),
+  about: wrap(V.about, 'aboutView'),
 };
 
 /* ---------- اعمال تنظیمات روی ابزارها ---------- */
@@ -241,6 +241,20 @@ function bindDataEvents() {
   document.addEventListener('server-status', () => refreshTopbar());
   document.addEventListener('theme-changed', () => refreshTopbar());
   document.addEventListener('user-changed', () => { refreshTopbar(); render(); });
+
+  // ارسال خودکار صورتحساب به سامانه مؤدیان پس از تأیید فاکتور فروش
+  on('change:documents', (e) => {
+    if (!e || e.action !== 'confirm' || !e.record) return;
+    const st = settings();
+    if (!st.mouodian?.enabled || !st.mouodian?.autoSend) return;
+    if (!['sale', 'sale_return'].includes(e.record.type)) return;
+    import('./services/mouodian.js').then(MO => {
+      MO.send(e.record).then(res => {
+        if (res.ok) notify.success(`صورتحساب ${e.record.docNumber} به سامانه مؤدیان ارسال شد`);
+        else notify.warn(`صورتحساب ${e.record.docNumber} در صف ارسال مؤدیان قرار گرفت`);
+      }).catch(() => {});
+    });
+  });
 
   // منوی کاربر با کلیک روی تراشه کاربر
   document.addEventListener('click', e => {
