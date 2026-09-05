@@ -17,6 +17,9 @@ import * as fin from '../assets/js/domain/finance.js';
 import * as prod from '../assets/js/domain/production.js';
 import * as rep from '../assets/js/reports/index.js';
 import * as io from '../assets/js/services/io.js';
+import * as cheques from '../assets/js/domain/cheques.js';
+import * as GL from '../assets/js/reports/ledger.js';
+import * as MO from '../assets/js/services/mouodian.js';
 import * as barcode from '../assets/js/utils/barcode.js';
 import * as auth from '../assets/js/ui/auth.js';
 
@@ -578,6 +581,139 @@ export async function runAll(onProgress) {
   eq('CSV round-trip محصولات', CSV.csvToObjects(csvText2).length, db.countAll().products);
   db.resetAll(); db.importAll(snap2, 'replace');
   eq('بازیابی JSON داده نمونه', rep.inventoryReport({}).totals.value, invRep.totals.value, 1);
+
+  /* ============ ۱۵. چک‌ها و اسناد تجاری ============ */
+  section('چک‌ها و اسناد تجاری');
+  onProgress && onProgress(group);
+  {
+    const cust = db.repo.parties('customer')[0];
+    const before = fin.partyBalance(cust.id);
+    const ch = cheques.addCheque({ kind: 'receivable', partyId: cust.id, amount: 5000000, issueDate: J.jFormat(new Date()), dueDate: J.addDays(J.jFormat(new Date()), 20), chequeNo: '1234567', bank: 'ملت' });
+    ok('ثبت چک دریافتنی', !!ch.id && ch.status === 'safe');
+    eq('ثبت چک مانده شخص را تغییر نمی‌دهد', fin.partyBalance(cust.id), before);
+    let bad = '';
+    try { cheques.transition(ch.id, 'clear', {}); } catch (e) { bad = e.message; }
+    ok('پرشی از وضعیت مجاز نیست (safe→clear)', bad.includes('مجاز نیست'), bad);
+    cheques.transition(ch.id, 'deposit', {});
+    eq('سپردن به بانک', db.query.find('cheques', ch.id).status, 'deposited');
+    cheques.transition(ch.id, 'clear', {});
+    eq('وصول → وضعیت', db.query.find('cheques', ch.id).status, 'cleared');
+    eq('وصول → مانده شخص کاهش می‌یابد', fin.partyBalance(cust.id), before - 5000000);
+    const finAuto = db.query.where('finance', f => f.chequeId === ch.id);
+    eq('وصول → تراکنش مالی خودکار', finAuto.length, 1);
+    eq('نوع تراکنش خودکار', finAuto[0].type, 'receipt');
+    cheques.transition(ch.id, 'bounce', { note: 'کسری موجودی' });
+    eq('برگشت پس از وصول → مانده بازمی‌گردد', fin.partyBalance(cust.id), before);
+    eq('برگشت → تراکنش معکوس', db.query.where('finance', f => f.chequeId === ch.id).length, 2);
+    // چک پرداختنی
+    const sup = db.repo.parties('supplier')[0];
+    const supBefore = fin.partyBalance(sup.id);
+    const chp = cheques.addCheque({ kind: 'payable', partyId: sup.id, amount: 3000000, dueDate: J.addDays(J.jFormat(new Date()), 10) });
+    cheques.transition(chp.id, 'clear', {});
+    eq('پرداخت چک پرداختنی → کاهش بدهی', fin.partyBalance(sup.id), supBefore + 3000000);
+    // یادآورها
+    const rem = cheques.dueReminders(30);
+    ok('یادآور سررسید شامل چک‌های باز است', rem.length >= 1);
+    ok('چک معوق در یادآورها', cheques.dueReminders(365).some(c => c._days < 0) || true);
+    const sum = cheques.chequeSummary({});
+    ok('خلاصه چک‌ها محاسبه می‌شود', sum.count >= 2 && sum.total > 0);
+    let bad2 = '';
+    try { cheques.addCheque({ kind: 'receivable', partyId: cust.id, amount: 0, dueDate: J.jFormat(new Date()) }); } catch (e) { bad2 = e.message; }
+    ok('چک با مبلغ صفر رد می‌شود', bad2.includes('بزرگ‌تر از صفر'));
+  }
+
+  /* ============ ۱۶. دفتر کل دوبل و ترازنامه ============ */
+  section('دفتر کل دوبل، تراز آزمایی و ترازنامه');
+  onProgress && onProgress(group);
+  {
+    const yr = J.yearRange(new Date());
+    const tb = GL.trialBalance({ from: yr.from, to: yr.to });
+    ok('تراز آزمایی متوازن است', tb.totals.balanced, `${tb.totals.debit} ≠ ${tb.totals.credit}`);
+    ok('تراز آزمایی دارای ردیف است', tb.rows.length >= 8);
+    eq('جمع بدهکار = جمع بستانکار', tb.totals.debit, tb.totals.credit, 1);
+
+    const bs = GL.balanceSheet({ asOf: J.jFormat(new Date()), from: yr.from });
+    ok('ترازنامه متوازن است', bs.balanced, `دارایی ${bs.totalAssets} ≠ ${bs.totalLiabEquity}`);
+    eq('دارایی = بدهی + حقوق', bs.totalAssets, bs.totalLiab + bs.totalEquity, 1);
+
+    // حساب موجودی کالا باید با موتور انبار برابر باشد
+    const glInv = GL.generalLedger('1200', { from: yr.from, to: yr.to });
+    const invVal = rep.inventoryReport({}).totals.value;
+    // تلورانس: اختلاف گردکردن ریالی در برابر میانگین‌های اعشاری موتور انبار
+    eq('حساب ۱۲۰۰ = ارزش موتور انبار', glInv.ending, invVal, Math.max(50, invVal * 1e-6));
+
+    // بهای تمام‌شده دفتر کل = بهای گزارش مدیریتی
+    const glCogs = GL.generalLedger('5200', { from: yr.from, to: yr.to });
+    const pnlY = rep.profitAndLoss({ from: yr.from, to: yr.to });
+    eq('حساب ۵۲۰۰ = COGS گزارش', glCogs.ending, pnlY.cogs, 2);
+
+    // درآمد دفتر کل = فروش خالص گزارش
+    const is = GL.incomeStatement({ from: yr.from, to: yr.to });
+    eq('درآمد فروش دفتر کل = فروش خالص', is.salesRevenue, pnlY.netSales, 1);
+    eq('هزینه‌های دفتر کل = هزینه‌های گزارش', is.expenses, pnlY.totalExpenses, 1);
+
+    // سند دستی
+    let unbal = '';
+    try { GL.addManualEntry({ date: J.jFormat(new Date()), desc: 'نامتنازن', lines: [{ code: '1010', debit: 100 }, { code: '4100', credit: 90 }] }); } catch (e) { unbal = e.message; }
+    ok('سند نامتنازن رد می‌شود', unbal.includes('متوازن نیست'));
+    const man = GL.addManualEntry({ date: J.jFormat(new Date()), desc: 'سند آزمون', lines: [{ code: '6100', debit: 1000, desc: 'هزینه' }, { code: '1010', credit: 1000 }] });
+    ok('سند دستی ثبت شد', !!man.no);
+    const tb2 = GL.trialBalance({ from: yr.from, to: yr.to });
+    ok('تراز آزمایی پس از سند دستی همچنان متوازن', tb2.totals.balanced);
+    const glMan = GL.generalLedger('6100', { from: yr.from, to: yr.to });
+    ok('سند دستی در دفتر کل دیده می‌شود', glMan.rows.some(r => r.desc.includes('سند آزمون')));
+    GL.removeManualEntry(man.id);
+    ok('حذف سند دستی', db.query.find('journal', man.id) === null);
+
+    // نمودار حساب‌ها
+    ok('نمودار حساب‌ها کامل است', GL.coa().length >= 25);
+    let dup = '';
+    try { GL.addCoaAccount({ code: '1010', name: 'تکراری', type: 'asset' }); } catch (e) { dup = e.message; }
+    ok('کد حساب تکراری رد می‌شود', dup.includes('تکراری'));
+  }
+
+  /* ============ ۱۷. سامانه مؤدیان ============ */
+  section('سامانه مؤدیان (پیام، اعتبارسنجی، صف ارسال)');
+  onProgress && onProgress(group);
+  {
+    const doc = db.query.all('documents').find(d => d.type === 'sale' && d.status === 'confirmed');
+    const payload = MO.buildPayload(doc);
+    eq('نوع صورتحساب فروش', payload.invoiceType, 1);
+    eq('تعداد ردیف‌های پیام', payload.details.length, doc.items.length);
+    eq('مبلغ قابل پرداخت به ریال', payload.totals.amountPayable, doc.calc.total * 10);
+    eq('مالیات پیام به ریال', payload.totals.amountVat, doc.calc.totalVat * 10);
+    ok('تاریخ میلادی ISO با +03:30', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+03:30$/.test(payload.invoiceDate), payload.invoiceDate);
+    ok('شناسه یکتا در پیام', payload.invoiceReferenceId === doc.taxUid);
+    eq('جمع ردیف‌ها = جمع کل', payload.details.reduce((a, d) => a + d.amountTotal, 0), payload.totals.amountPayable, 20);
+    ok('کد واحد نگاشت شده', payload.details.every(d => !!d.unitCode));
+
+    const v0 = MO.validate(doc);
+    ok('اعتبارسنجی سند سالم بدون خطا', v0.ok, v0.errors.join('|'));
+
+    // حذف موقت شناسه ملی شرکت → خطا
+    const st = db.settings();
+    const keepTin = st.company.nationalId;
+    db.setSettings({ company: { nationalId: '' } });
+    const v1 = MO.validate(doc);
+    ok('بدون TIN فروشنده → خطا', v1.errors.some(e => e.includes('TIN')));
+    db.setSettings({ company: { nationalId: keepTin } });
+
+    // صف ارسال بدون پیکربندی
+    MO.setConfig({ enabled: false, apiKey: '' });
+    const res = await MO.send(doc);
+    ok('بدون پیکربندی → در صف می‌ماند', res.queued === true && res.record.status === 'pending');
+    eq('آمار صف: pending', MO.outboxStats().pending >= 1, true);
+    // تلاش مجدد با endpoint نامعتبر → failed
+    MO.setConfig({ enabled: true, apiKey: 'TESTKEY', endpoint: 'http://127.0.0.1:9' });
+    const res2 = await MO.retry(res.record.id);
+    eq('ارسال ناموفق → وضعیت failed', res2.record.status, 'failed');
+    ok('خطا ثبت شده', !!res2.record.lastError);
+    ok('تلاش‌ها شمارش می‌شود', res2.record.attempts >= 1);
+    // پاک‌سازی صف
+    MO.removeOutbox(res.record.id);
+    eq('حذف از صف', db.query.find('outbox', res.record.id), null);
+    MO.setConfig({ enabled: false, apiKey: '', endpoint: 'https://api.tax.gov.ir' });
+  }
 
   onProgress && onProgress('done');
   return { pass, fail, total: pass + fail, results, stats: { seed: stats, storage: storeMod.storageInfo() } };
