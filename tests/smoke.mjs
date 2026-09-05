@@ -114,6 +114,9 @@ const VIEWS = [
   ['data', () => import('../assets/js/views/data.js'), 'default', {}],
   ['users', () => import('../assets/js/views/users.js'), 'default', {}],
   ['logs', () => import('../assets/js/views/logs.js'), 'default', {}],
+  ['cheques', () => import('../assets/js/views/cheques.js'), 'default', {}],
+  ['ledger', () => import('../assets/js/views/ledger.js'), 'default', {}],
+  ['mouodian', () => import('../assets/js/views/mouodian.js'), 'default', {}],
   ['guide', () => import('../assets/js/views/guide.js'), 'default', {}],
   ['about', () => import('../assets/js/views/about.js'), 'aboutView', {}],
   ['notFound', () => import('../assets/js/views/about.js'), 'default', {}],
@@ -225,6 +228,9 @@ if (PREVIEW) {
     ['production', () => import('../assets/js/views/production.js'), 'productionView', {}],
     ['finance', () => import('../assets/js/views/finance.js'), 'financeView', {}],
     ['settings', () => import('../assets/js/views/settings.js'), 'default', {}],
+    ['cheques', () => import('../assets/js/views/cheques.js'), 'default', {}],
+    ['ledger', () => import('../assets/js/views/ledger.js'), 'default', {}],
+    ['mouodian', () => import('../assets/js/views/mouodian.js'), 'default', {}],
   ];
   for (const [name, loader, fn, params] of shots) {
     try {
