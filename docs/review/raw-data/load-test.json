@@ -1,0 +1,17 @@
+{
+  "target_users": 1000,
+  "concurrent_workers": 64,
+  "total_wall_time_s": 24.89,
+  "total_requests": 8474,
+  "successful_200": 8474,
+  "failed": 0,
+  "success_rate_pct": 100.0,
+  "throughput_rps": 340.5,
+  "avg_latency_ms": 1.12,
+  "p50_latency_ms": 0.85,
+  "p95_latency_ms": 1.68,
+  "p99_latency_ms": 3.67,
+  "max_latency_ms": 1022.63,
+  "total_bytes_transferred_mb": 128.13,
+  "session_failures": 0
+}
