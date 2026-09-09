@@ -255,6 +255,56 @@ faktoryar/
 
 ---
 
+## 🛡 راهنمای امنیتی (v1.4.1)
+
+این بخش خلاصه‌ای از اصلاحات امنیتی v1.4.1 و توصیه‌های استقرار است. جزئیات کامل
+در `docs/review/reports/02_امنیت_هکر.md` و `SECURITY.md`.
+
+### ✅ اصلاحات بحرانی اعمال‌شده در v1.4.1
+
+| شناسه | مشکل | راه‌حل |
+|-------|------|--------|
+| V-01 | دور زدن PIN در `views/users.js` | `r.pin` → `r.pinHash` |
+| V-02 | تعویض کاربر بدون PIN در `ui/auth.js` | افزودن `promptPin()` پیش از `setSettings` |
+| V-03 | رمز پیش‌فرض `Faktoryar@1404` در schema/install | حذف کامل؛ `must_change_password=1` برای admin جدید |
+| V-04 | `CHANGE_ME` پیش‌فرض در config.php | `guardProductionSecrets()` سرور را با ۵۰۰ متوقف می‌کند |
+| V-05 | `ALLOWED_ORIGINS=['*']` پیش‌فرض | پیش‌فرض `[]` + هشدار در پاسخ `ping` |
+| V-06 | `CSRF_PROTECTION` موهوم | حذف ثابت گمراه‌کننده (احراز هویت هدرمحور است) |
+| V-09 | توکن در `?token=` query string | حذف مسیر query string از `bearerToken()` |
+| V-10 | `TOKEN_TTL=7 روز` | کاهش به ۸ ساعت |
+| V-12 | vendorها بدون SRI | `integrity="sha384-..."` روی هر چهار تگ |
+| V-13 | نبود CSP سمت کلاینت | `<meta http-equiv="Content-Security-Policy">` در index.html |
+| V-16 | لاگ‌ها فقط در localStorage | جدول `fk_audit_log` سمت سرور + ثبت login/logout/backup_pull |
+| V-18 | `MAX_BODY_BYTES=64MB` | کاهش به ۸ مگابایت |
+
+### 🔧 چک‌لیست استقرار امن
+
+پیش از راه‌اندازی در محیط عملیاتی، موارد زیر را تأیید کنید:
+
+- [ ] `install.php` اجرا شده و رمز مدیر تصادفی انتخاب شده است.
+- [ ] `install.php` و `check.php` پس از نصب حذف شده‌اند.
+- [ ] `ALLOWED_ORIGINS` شامل دامین واقعی شماست (نه `*` و نه `[]`).
+- [ ] `DEBUG_MODE=false` است.
+- [ ] HTTPS فعال است (TLS روی کل دامنه).
+- [ ] `.htaccess` یا `nginx.conf` در `deploy/` اعمال شده است (هدرهای امنیتی).
+- [ ] پشتیبان‌گیری خودکار از `fk_records` و `fk_backups` تنظیم شده است.
+- [ ] `fk_audit_log` به‌صورت هفتگی بررسی می‌شود (رویدادهای `failed_login` و `backup_pull`).
+- [ ] cron روزانه برای `DELETE FROM fk_tokens WHERE expires_at < NOW() - INTERVAL 30 DAY`.
+
+### ⚠ موارد شناخته‌شده‌ی باقی‌مانده (در نسخه‌های بعدی)
+
+- **V-07:** هش PIN سمت کلاینت تک‌مرحله‌ای است (SHA-256 با نمک user_id). برای PINهای
+  ۴-۶ رقمی، brute-force با GPU سریع است. راه‌حل: PBKDF2 یا Argon2id.
+- **V-08:** «مبهم‌سازی» XOR برای ذخیره رمز سرور/کلید پنل قابل بازیابی است. راه‌حل:
+  WebCrypto `subtle.encrypt` با کلید مشتق‌شده از رمز اصلی کاربر.
+- **V-11:** `API_KEY` اشتراکی است (نه per-client). راه‌حل: جدول `fk_api_keys`.
+- **V-15:** قفل دوره مالی فقط سمت کلاینت است. راه‌حل: ستون `fiscal_lock_until` در
+  `fk_records` یا جدول تنظیمات.
+
+برای گزارش آسیب‌پذیری جدید: `SECURITY.md` را ببینید.
+
+---
+
 ## 🛠 فناوری‌ها
 
 - **جاوااسکریپت خالص (ES Modules)** — بدون فریم‌ورک، بدون مرحله ساخت، بدون وابستگی به اینترنت
