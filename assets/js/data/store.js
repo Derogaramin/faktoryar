@@ -48,6 +48,7 @@ export function load() {
     if (raw) {
       db = JSON.parse(raw);
       db = migrate(db);
+      migrateLegacyBackups();
     } else {
       db = defaultDB();
       saveNow();
@@ -121,9 +122,12 @@ export function storageInfo() {
   const raw = localStorage.getItem(STORAGE_KEY) || '';
   let est = 0;
   try { est = localStorage.length ? Object.keys(localStorage).reduce((a, k) => a + (localStorage.getItem(k) || '').length + k.length, 0) : raw.length; } catch { est = raw.length; }
+  const bkSize = backupsTotalSize();
   return {
     appSize: sizeOf(db),
     appSizeText: humanSize(sizeOf(db)),
+    backupsSize: bkSize,
+    backupsSizeText: humanSize(bkSize),
     totalUsed: est * 2,
     totalUsedText: humanSize(est * 2),
     quota: 5 * 1024 * 1024,
@@ -136,37 +140,66 @@ export function storageInfo() {
   };
 }
 
-/* ---------- پشتیبان‌های داخلی ---------- */
+/* ---------- پشتیبان‌های داخلی (بدنه در کلیدهای جدا از داده اصلی — نقد C-05) ---------- */
+const BK_PREFIX = 'faktoryar_bk_';
+
+function snapshotPayload() {
+  return JSON.stringify({
+    settings: db.settings, categories: db.categories, products: db.products, parties: db.parties,
+    warehouses: db.warehouses, accounts: db.accounts, documents: db.documents, movements: db.movements,
+    finance: db.finance, production: db.production, stocktakes: db.stocktakes, counters: db.counters,
+    users: db.users, meta: db.meta,
+  });
+}
+
+function toNumSafe(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+
+/**
+ * پشتیبان داخلی: بدنه در کلید مستقل ذخیره می‌شود تا سهمیه کلید اصلی داده مصرف نشود.
+ * در db.backups فقط متادیتا (شناسه/زمان/شرح/حجم) نگه داشته می‌شود.
+ */
 export function pushInternalBackup(note = '', limit = 5) {
-  const snap = {
-    id: 'bk' + Date.now(),
-    at: new Date().toISOString(),
-    note,
-    size: sizeOf(db),
-    data: JSON.stringify({ settings: db.settings, categories: db.categories, products: db.products, parties: db.parties, warehouses: db.warehouses, accounts: db.accounts, documents: db.documents, movements: db.movements, finance: db.finance, production: db.production, stocktakes: db.stocktakes, counters: db.counters, users: db.users, meta: db.meta }),
-  };
+  const id = 'bk' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const payload = snapshotPayload();
+  try {
+    localStorage.setItem(BK_PREFIX + id, payload);
+  } catch (e) {
+    emit('quota', { error: 'فضای کافی برای پشتیبان داخلی نیست' });
+    throw new Error('فضای ذخیره‌سازی برای پشتیبان کافی نیست — ابتدا پشتیبان خارجی بگیرید و نسخه‌های قدیمی را حذف کنید');
+  }
   db.backups = db.backups || [];
-  db.backups.unshift(snap);
-  if (db.backups.length > limit) db.backups = db.backups.slice(0, limit);
+  db.backups.unshift({ id, at: new Date().toISOString(), note, size: payload.length });
+  while (db.backups.length > limit) {
+    const old = db.backups.pop();
+    try { localStorage.removeItem(BK_PREFIX + old.id); } catch {}
+  }
   touch();
-  return snap;
+  return db.backups[0];
 }
 
 export function listInternalBackups() {
-  return (db.backups || []).map(b => ({ id: b.id, at: b.at, note: b.note, size: b.size, sizeText: humanSize(b.size) }));
+  return (db.backups || [])
+    .filter(b => { try { return localStorage.getItem(BK_PREFIX + b.id) !== null || !!b.data; } catch { return false; } })
+    .map(b => ({ id: b.id, at: b.at, note: b.note, size: toNumSafe(b.size), sizeText: humanSize(toNumSafe(b.size)) }));
+}
+
+export function backupsTotalSize() {
+  return (db.backups || []).reduce((a, b) => a + toNumSafe(b.size), 0);
 }
 
 export function exportInternalBackup(id) {
-  const b = (db.backups || []).find(x => x.id === id);
-  if (!b) throw new Error('پشتیبان یافت نشد');
-  const data = JSON.parse(b.data);
-  return { app: 'faktoryar', version: APP_VERSION, exportedAt: b.at, note: b.note, internalBackupId: b.id, data };
+  const meta = (db.backups || []).find(x => x.id === id);
+  if (!meta) throw new Error('پشتیبان یافت نشد');
+  const raw = localStorage.getItem(BK_PREFIX + id) || meta.data;
+  if (!raw) throw new Error('بدنه پشتیبان در دسترس نیست');
+  return { app: 'faktoryar', version: APP_VERSION, exportedAt: meta.at, note: meta.note, internalBackupId: id, data: JSON.parse(raw) };
 }
 
 export function restoreInternalBackup(id) {
-  const b = (db.backups || []).find(x => x.id === id);
-  if (!b) throw new Error('پشتیبان یافت نشد');
-  const data = JSON.parse(b.data);
+  const meta = (db.backups || []).find(x => x.id === id);
+  const raw = meta ? (localStorage.getItem(BK_PREFIX + id) || meta.data) : null;
+  if (!raw) throw new Error('پشتیبان یافت نشد (بدنه آن حذف شده است)');
+  const data = JSON.parse(raw);
   const keepBackups = db.backups;
   db = migrate({ ...defaultDB(), ...data });
   db.backups = keepBackups;
@@ -175,6 +208,36 @@ export function restoreInternalBackup(id) {
   emit('restored', {});
   return true;
 }
+
+export function deleteInternalBackup(id) {
+  const i = (db.backups || []).findIndex(x => x.id === id);
+  if (i < 0) return false;
+  db.backups.splice(i, 1);
+  try { localStorage.removeItem(BK_PREFIX + id); } catch {}
+  touch();
+  return true;
+}
+
+/** مهاجرت پشتیبان‌های قدیمی (بدنه داخل db) به کلیدهای جدا */
+function migrateLegacyBackups() {
+  if (!Array.isArray(db.backups) || !db.backups.length) return;
+  let changed = false;
+  for (const b of db.backups) {
+    if (b && b.data) {
+      try { localStorage.setItem(BK_PREFIX + b.id, b.data); } catch {}
+      b.size = toNumSafe(b.size) || String(b.data).length;
+      delete b.data;
+      changed = true;
+    }
+  }
+  if (changed) saveNow();
+}
+
+/* ---------- پیش‌نویس خودکار فرم‌ها (نقد C-10) ---------- */
+const DRAFT_PREFIX = 'faktoryar_draft_';
+export function saveDraft(key, obj) { try { localStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(obj)); } catch {} }
+export function loadDraft(key) { try { const r = localStorage.getItem(DRAFT_PREFIX + key); return r ? JSON.parse(r) : null; } catch { return null; } }
+export function clearDraft(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch {} }
 
 /* ---------- تنظیمات سطح مرورگر (غیر از داده کسب‌وکار) ---------- */
 export function getPrefs() {
