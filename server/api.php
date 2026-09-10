@@ -132,6 +132,36 @@ final class Api
                 ]);
                 break;
 
+              // v1.7.1: قفل رکورد برای همگام‌سازی
+            case 'acquire_lock':
+                $entity = self::str((string)($input['entity'] ?? ''), 32);
+                $extId = self::str((string)($input['id'] ?? ''), 64);
+                $ttl = (int)($input['ttl'] ?? 120000);
+                if ($entity === '' || $extId === '') self::fail('entity و id الزامی است', 400);
+                // استفاده از fk_settings برای ذخیره‌ی قفل
+                $lockKey = "record_lock:{$entity}:{$extId}";
+                $existing = self::getServerSetting($lockKey);
+                $now = time();
+                $lockData = json_encode(['at' => $now, 'ttl' => $ttl, 'by' => Auth::currentUser()['username'] ?? 'unknown']);
+                if ($existing) {
+                    $parsed = json_decode($existing, true);
+                    if ($parsed && ($now - $parsed['at']) * 1000 < $parsed['ttl']) {
+                        self::ok(['ok' => false, 'lockedBy' => $parsed['by'] ?? 'unknown']);
+                        break;
+                    }
+                }
+                self::setServerSetting($lockKey, $lockData, Auth::currentUser() ? (int)Auth::currentUser()['id'] : null);
+                self::ok(['ok' => true, 'lockKey' => $lockKey]);
+                break;
+
+            case 'release_lock':
+                $entity = self::str((string)($input['entity'] ?? ''), 32);
+                $extId = self::str((string)($input['id'] ?? ''), 64);
+                $lockKey = "record_lock:{$entity}:{$extId}";
+                self::setServerSetting($lockKey, '', Auth::currentUser() ? (int)Auth::currentUser()['id'] : null);
+                self::ok(['ok' => true]);
+                break;
+
             case 'set_fiscal_lock':
                 Auth::requireRole(100); // فقط admin
                 $lockUntil = self::str((string)($input['lockUntil'] ?? ''), 20);
