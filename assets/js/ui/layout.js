@@ -2,7 +2,7 @@
  * فاکتوریار — پوسته برنامه: نوار کناری، هدر، جست‌وجوی سراسری، میان‌برها
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, repo, query } from '../data/db.js';
+import { settings, repo, query, on as onDb } from '../data/db.js';
 import { toggleTheme, currentMode } from './theme.js';
 import { navigate, getRoute } from '../router.js';
 import { modal, btn, notify, L } from './components.js';
@@ -114,6 +114,9 @@ export function buildLayout() {
 
   bindGlobal();
   document.addEventListener('view-rendered', () => refreshBell());
+  // تازه‌سازی زنگوله پس از هر تغییر داده (نقد C-13)
+  let bellT = null;
+  onDb('*', () => { clearTimeout(bellT); bellT = setTimeout(refreshBell, 450); });
   return content;
 }
 
