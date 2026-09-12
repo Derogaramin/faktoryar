@@ -170,6 +170,16 @@ export function modal({ title = '', content, footer = null, size = 'md', onClose
   back.addEventListener('mousedown', e => { if (e.target === back) close(); });
   const esc = e => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } };
   document.addEventListener('keydown', esc);
+  // Focus Trap: کلید Tab داخل مودال می‌چرخد (نقد C-12)
+  box.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const focusables = [...box.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(x => !x.disabled && x.getClientRects().length);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   const firstInput = box.querySelector('input:not([type=hidden]),select,textarea');
   if (firstInput) setTimeout(() => firstInput.focus(), 120);
   return { close, box, body };
@@ -345,70 +355,159 @@ function attachMoneyPreview(input, wrap, f) {
   upd();
 }
 
-/* ---------------- انتخابگر تاریخ شمسی ---------------- */
-export function datePicker({ name = 'date', value = '', min = '', max = '' } = {}) {
-  const today = jFormat(new Date());
-  const v = value || today;
+/* ---------------- انتخابگر تاریخ شمسی (بازطراحی‌شده) ---------------- */
+export function datePicker({ name = 'date', value = '', min = '', max = '', placeholder = 'انتخاب تاریخ', clearable = true } = {}) {
   const wrap = h('div.date-picker');
-  wrap.dataset.dateValue = v;
-  const input = h('input.inp', { type: 'text', name, value: v, placeholder: '۱۴۰۴/۰۷/۱۶', autocomplete: 'off' });
-  const btnOpen = h('button.dp-btn', { type: 'button', html: icon('calendar', 16), title: 'انتخاب تاریخ' });
-  wrap.appendChild(input); wrap.appendChild(btnOpen);
+  wrap.dataset.dateValue = value || '';
+  const input = h('input.inp.dp-input', { type: 'text', name, placeholder, autocomplete: 'off', role: 'combobox', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+  input.value = value || '';
+  const btnOpen = h('button.dp-btn', { type: 'button', html: icon('calendar', 16), title: 'انتخاب تاریخ', 'aria-label': 'بازکردن تقویم' });
+  wrap.append(input, btnOpen);
 
   let jy, jm;
-  const parsed = parseJalali(v);
-  jy = parsed ? parsed.jy : todayJ().jy;
-  jm = parsed ? parsed.jm : todayJ().jm;
+  const parsed0 = parseJalali(value);
+  const t0 = todayJ();
+  jy = parsed0 ? parsed0.jy : t0.jy;
+  jm = parsed0 ? parsed0.jm : t0.jm;
 
-  input.addEventListener('change', () => {
-    const p = parseJalali(input.value);
-    if (p) { wrap.dataset.dateValue = `${p.jy}/${pad(p.jm)}/${pad(p.jd)}`; input.value = wrap.dataset.dateValue; }
-  });
-  input.addEventListener('blur', () => {
-    const p = parseJalali(input.value);
-    if (p) input.value = `${p.jy}/${pad(p.jm)}/${pad(p.jd)}`;
-  });
+  let pop = null;
 
-  function openCal() {
-    let pop = wrap.querySelector('.dp-pop');
-    if (pop) { pop.remove(); return; }
-    pop = h('div.dp-pop');
-    wrap.appendChild(pop);
-    const close = e => { if (!pop.contains(e.target) && e.target !== btnOpen) { pop.remove(); document.removeEventListener('mousedown', close); } };
-    setTimeout(() => document.addEventListener('mousedown', close), 10);
-    draw();
-
-    function draw() {
-      clear(pop);
-      const head = h('div.dp-head');
-      head.appendChild(h('button', { type: 'button', html: icon('next', 15), onclick: () => { jm++; if (jm > 12) { jm = 1; jy++; } draw(); } }));
-      head.appendChild(h('span', { text: `${J_MONTHS[jm - 1]} ${L(jy)}` }));
-      head.appendChild(h('button', { type: 'button', html: icon('back', 15), onclick: () => { jm--; if (jm < 1) { jm = 12; jy--; } draw(); } }));
-      pop.appendChild(head);
-      const grid = h('div.dp-grid');
-      WEEK_DAYS_SHORT.forEach(d => grid.appendChild(h('span.dp-dow', { text: d })));
-      calendarGrid(jy, jm).flat().forEach(day => {
-        if (!day) { grid.appendChild(h('span.dp-cell.empty')); return; }
-        const ds = `${jy}/${pad(jm)}/${pad(day)}`;
-        const cell = h('button.dp-cell', { type: 'button', text: L(day) });
-        if (ds === v) cell.classList.add('sel');
-        if (ds === today) cell.classList.add('today');
-        cell.addEventListener('click', () => {
-          input.value = ds; wrap.dataset.dateValue = ds;
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-          pop.remove();
-        });
-        grid.appendChild(cell);
-      });
-      pop.appendChild(grid);
-      const foot = h('div.dp-foot');
-      foot.appendChild(h('button', { type: 'button', text: 'امروز', onclick: () => { input.value = today; wrap.dataset.dateValue = today; input.dispatchEvent(new Event('change', { bubbles: true })); pop.remove(); } }));
-      foot.appendChild(h('button', { type: 'button', text: 'بستن', onclick: () => pop.remove() }));
-      pop.appendChild(foot);
-    }
+  function commit(v, fire = true) {
+    wrap.dataset.dateValue = v || '';
+    input.value = v || '';
+    input.setAttribute('aria-expanded', 'false');
+    if (fire) input.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  btnOpen.addEventListener('click', openCal);
+
+  function parseInput() {
+    const p = parseJalali(input.value);
+    if (p) { commit(`${p.jy}/${pad(p.jm)}/${pad(p.jd)}`); return true; }
+    if (!input.value.trim()) { commit(''); return true; }
+    return false;
+  }
+  input.addEventListener('change', parseInput);
+  input.addEventListener('blur', parseInput);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { parseInput(); }
+    if (e.key === 'Escape') closePop();
+    if (e.key === 'ArrowDown' && !pop) { e.preventDefault(); openPop(); }
+  });
+
+  function inRange(ds) {
+    if (min && cmpJ(ds, min) < 0) return false;
+    if (max && cmpJ(ds, max) > 0) return false;
+    return true;
+  }
+  function cmpJ(a, b) {
+    const x = parseJalali(a), y = parseJalali(b);
+    return (x.jy - y.jy) || (x.jm - y.jm) || (x.jd - y.jd);
+  }
+
+  function openPop() {
+    closePop();
+    pop = h('div.dp-pop', { role: 'dialog', 'aria-label': 'انتخاب تاریخ شمسی' });
+    document.body.appendChild(pop);
+    draw();
+    position();
+    input.setAttribute('aria-expanded', 'true');
+    setTimeout(() => {
+      document.addEventListener('mousedown', onOutside, true);
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', position, true);
+    }, 0);
+  }
+
+  function onOutside(e) {
+    if (pop && !pop.contains(e.target) && !wrap.contains(e.target)) closePop();
+  }
+
+  function closePop() {
+    if (!pop) return;
+    pop.remove(); pop = null;
+    input.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', onOutside, true);
+    window.removeEventListener('resize', position);
+    window.removeEventListener('scroll', position, true);
+  }
+
+  function position() {
+    if (!pop) return;
+    const r = wrap.getBoundingClientRect();
+    const pw = pop.offsetWidth || 300, ph = pop.offsetHeight || 340;
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    // در RTL لبه راست popup با لبه راست فیلد تراز می‌شود
+    let left = r.right - pw;
+    if (left < 8) left = 8;
+    if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8;
+    pop.style.top = top + 'px';
+    pop.style.left = left + 'px';
+  }
+
+  function draw() {
+    if (!pop) return;
+    pop.innerHTML = '';
+    const cur = wrap.dataset.dateValue || '';
+    const today = jFormat(new Date());
+
+    /* سربرگ: ماه و سال انتخاب‌پذیر + ناوبری */
+    const head = h('div.dp-head');
+    const mSel = h('select.dp-sel', { 'aria-label': 'ماه' });
+    J_MONTHS.forEach((mn, i) => {
+      const o = h('option', { value: String(i + 1), text: mn });
+      if (i + 1 === jm) o.selected = true;
+      mSel.appendChild(o);
+    });
+    mSel.addEventListener('change', () => { jm = +mSel.value; draw(); });
+    const ySel = h('select.dp-sel', { 'aria-label': 'سال' });
+    const base = (parsed0 || t0).jy;
+    for (let y = base - 12; y <= base + 8; y++) {
+      const o = h('option', { value: String(y), text: L(y) });
+      if (y === jy) o.selected = true;
+      ySel.appendChild(o);
+    }
+    ySel.addEventListener('change', () => { jy = +ySel.value; draw(); });
+    const navNext = h('button.dp-nav', { type: 'button', html: icon('next', 15), title: 'ماه بعد', 'aria-label': 'ماه بعد' });
+    const navPrev = h('button.dp-nav', { type: 'button', html: icon('back', 15), title: 'ماه قبل', 'aria-label': 'ماه قبل' });
+    navNext.addEventListener('click', () => { jm++; if (jm > 12) { jm = 1; jy++; } draw(); });
+    navPrev.addEventListener('click', () => { jm--; if (jm < 1) { jm = 12; jy--; } draw(); });
+    head.append(navNext, h('div.dp-title', {}, [mSel, ySel]), navPrev);
+    pop.appendChild(head);
+
+    /* شبکه روزها */
+    const grid = h('div.dp-grid');
+    WEEK_DAYS_SHORT.forEach((d, i) => grid.appendChild(h(`span.dp-dow${i === 6 ? '.we' : ''}`, { text: d })));
+    const weeks = calendarGrid(jy, jm);
+    weeks.flat().forEach(day => {
+      if (!day) { grid.appendChild(h('span.dp-cell.empty')); return; }
+      const ds = `${jy}/${pad(jm)}/${pad(day)}`;
+      const cell = h('button.dp-cell', { type: 'button', text: L(day), 'aria-label': ds });
+      if (ds === cur) cell.classList.add('sel');
+      if (ds === today) cell.classList.add('today');
+      if (WEEK_FRIDAY(jy, jm, day)) cell.classList.add('we');
+      if (!inRange(ds)) { cell.disabled = true; cell.classList.add('dis'); }
+      cell.addEventListener('click', () => { commit(ds); closePop(); });
+      grid.appendChild(cell);
+    });
+    pop.appendChild(grid);
+
+    /* پاورقی: میان‌برها */
+    const foot = h('div.dp-foot');
+    foot.appendChild(h('button.dp-act', { type: 'button', text: 'امروز', onclick: () => { commit(today); jy = parseJalali(today).jy; jm = parseJalali(today).jm; closePop(); } }));
+    foot.appendChild(h('button.dp-act', { type: 'button', text: 'پایان ماه', onclick: () => { commit(`${jy}/${pad(jm)}/${pad(jMonthLength(jy, jm))}`); closePop(); } }));
+    if (clearable) foot.appendChild(h('button.dp-act.warn', { type: 'button', text: 'پاک کردن', onclick: () => { commit(''); closePop(); } }));
+    foot.appendChild(h('span.dp-selnow', { text: cur ? `انتخاب: ${L(cur)}` : 'تاریخی انتخاب نشده' }));
+    pop.appendChild(foot);
+  }
+
+  btnOpen.addEventListener('click', () => (pop ? closePop() : openPop()));
+  wrap._closePop = closePop;
   return wrap;
+}
+
+function WEEK_FRIDAY(jy, jm, jd) {
+  const d = toGregorian(jy, jm, jd);
+  return d.getDay() === 5;
 }
 
 /* ---------------- انتخابگر تصویر ---------------- */
