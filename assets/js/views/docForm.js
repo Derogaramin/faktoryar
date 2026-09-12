@@ -13,6 +13,7 @@ import { getStock, unitCost, availableQty, reservedQty } from '../domain/invento
 import { partyBalance } from '../domain/finance.js';
 import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
+import { saveDraft, loadDraft, clearDraft } from '../data/store.js';
 
 const E = escapeHtml;
 
@@ -242,6 +243,7 @@ function notFoundPage(type) {
 function renderForm(type, meta, existing, params) {
   const st = settings();
   const page = h('div.page');
+  const isNew = !existing;
   const partyType = meta.party === 'supplier' ? 'supplier' : 'customer';
   const parties = repo.parties(partyType);
   const warehouses = repo.warehouses();
@@ -272,6 +274,49 @@ function renderForm(type, meta, existing, params) {
   }
 
   const productIndex = buildProductIndex();
+  const draftKey = `doc_${type}`;
+  const draftStore = { timer: null };
+
+  /* نوار بازیابی پیش‌نویس (فقط برای سند جدید) */
+  function draftRestoreBar() {
+    if (!isNew) return null;
+    const d = loadDraft(draftKey);
+    if (!d || !(d.items || []).length) return null;
+    const bar = h('div.alert-box.a-info');
+    bar.innerHTML = `<span class="ab-ic">${icon('history', 18)}</span>
+      <span class="ab-text">یک پیش‌نویس ذخیره‌نشده از ${L(d.savedAtFa || '')} یافت شد (${L((d.items || []).length)} ردیف). می‌توانید آن را بازیابی کنید.</span>`;
+    const acts = h('div.row-flex', {}, [
+      btn('بازیابی پیش‌نویس', { icon: 'refresh', variant: 'primary', size: 'sm', onClick: () => {
+        Object.assign(state, {
+          items: (d.items || []).map(i => ({ ...i, rowId: i.rowId || uid('r') })),
+          partyId: d.partyId || state.partyId,
+          warehouseId: d.warehouseId || state.warehouseId,
+          discountPercent: d.discountPercent || 0,
+          discountAmount: d.discountAmount || 0,
+          extraCost: d.extraCost || 0,
+          paid: d.paid || 0,
+          note: d.note || '',
+          description: d.description || '',
+        });
+        bar.remove();
+        renderItems(); updateTotals(); updatePartyInfo();
+        notify.success('پیش‌نویس بازیابی شد');
+      } }),
+      btn('حذف پیش‌نویس', { icon: 'trash', variant: 'ghost', size: 'sm', onClick: () => { clearDraft(draftKey); bar.remove(); } }),
+    ]);
+    bar.appendChild(acts);
+    return bar;
+  }
+
+  /* ذخیره خودکار پیش‌نویس (debounce) */
+  function scheduleDraftSave() {
+    if (!isNew) return;
+    clearTimeout(draftStore.timer);
+    draftStore.timer = setTimeout(() => {
+      if (!state.items.length && !state.partyId) { clearDraft(draftKey); return; }
+      saveDraft(draftKey, { ...state, savedAt: new Date().toISOString(), savedAtFa: jFormat(new Date(), true) });
+    }, 700);
+  }
 
   // افزودن خودکار کالای درخواست‌شده از طریق پارامتر (مثلاً «فروش سریع این کالا»)
   if (params.product && !existing) {
@@ -295,6 +340,9 @@ function renderForm(type, meta, existing, params) {
     breadcrumb: [meta.label + '‌ها', existing ? 'ویرایش' : 'سند جدید'],
     actions: [btn('انصراف', { icon: 'back', variant: 'ghost', onClick: () => navigate(type) })],
   }));
+
+  const dBar = draftRestoreBar();
+  if (dBar) page.appendChild(dBar);
 
   const headCard = card('مشخصات سند', h('div.doc-head-form'));
   const headGrid = headCard.querySelector('.doc-head-form');
@@ -673,6 +721,7 @@ function renderForm(type, meta, existing, params) {
     state.note = noteCard.querySelector('.note').value;
     state.date = dateEl.dataset.dateValue || state.date;
     state.dueDate = dueEl.dataset.dateValue || '';
+    scheduleDraftSave();
 
     rightBox.querySelector('.sums-out').innerHTML = `
       ${row('جمع ناخالص', money(c.sumGross, { noSymbol: true }))}
@@ -765,6 +814,7 @@ function renderForm(type, meta, existing, params) {
 
     try {
       const res = saveDoc(type, data, { confirm: confirmIt });
+      clearDraft(draftKey);
       if (!opts.silent) {
         notify.success(confirmIt ? `سند ${res.doc.docNumber} تأیید و ثبت شد` : `پیش‌نویس ${res.doc.docNumber} ذخیره شد`);
         if (res.stockIssues && res.stockIssues.length) notify.warn('توجه: برخی اقلام با موجودی منفی ثبت شدند');
