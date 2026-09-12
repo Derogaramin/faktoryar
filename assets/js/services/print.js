@@ -451,25 +451,22 @@ export async function exportPDF(html, filename = 'report', opts = {}) {
     await new Promise(r => setTimeout(r, 120));
     const node = holder.querySelector('.sheet') || holder.firstElementChild;
     const canvas = await html2canvas(node, { scale: opts.scale || 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: node.scrollWidth });
-    const img = canvas.toDataURL('image/jpeg', 0.94);
-    const paper = (opts.paper || settings().print.paper || 'A4').toLowerCase();
-    const sizes = { a4: [210, 297], a5: [148, 210], '80mm': [80, 297], letter: [215.9, 279.4] };
-    const [pw, ph] = sizes[paper] || sizes.a4;
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: pw > ph ? 'l' : 'p', unit: 'mm', format: [pw, ph] });
-    const ratio = canvas.width / canvas.height;
-    let w = pw, hgt = pw / ratio;
-    if (hgt > ph) { hgt = ph; w = ph * ratio; }
-    pdf.addImage(img, 'JPEG', (pw - w) / 2, 0, w, hgt);
-
-    // صفحات اضافی برای گزارش‌های بلند
-    if (hgt < ph - 2 && canvas.height > (canvas.width / pw) * ph) {
-      let rendered = ph;
-      while (rendered * (canvas.width / pw) < canvas.height - 4) {
-        pdf.addPage([pw, ph]);
-        pdf.addImage(img, 'JPEG', (pw - w) / 2, -rendered, w, hgt);
-        rendered += ph;
-      }
+    const pageHpx = Math.max(1, Math.floor(canvas.width * (ph / pw)));
+    const ctxSrc = canvas;
+    let y = 0;
+    let first = true;
+    while (y < ctxSrc.height) {
+      const chunkH = Math.min(pageHpx, ctxSrc.height - y);
+      const slice = document.createElement('canvas');
+      slice.width = ctxSrc.width;
+      slice.height = chunkH;
+      slice.getContext('2d').drawImage(ctxSrc, 0, y, ctxSrc.width, chunkH, 0, 0, ctxSrc.width, chunkH);
+      const sliceImg = slice.toDataURL('image/jpeg', 0.94);
+      if (!first) pdf.addPage([pw, ph]);
+      const hMm = chunkH * (pw / ctxSrc.width);
+      pdf.addImage(sliceImg, 'JPEG', 0, 0, pw, hMm);
+      first = false;
+      y += chunkH;
     }
     pdf.save(`${filename}-${stampName()}.pdf`);
     return true;
