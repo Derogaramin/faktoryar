@@ -160,7 +160,10 @@ export function hbarChart(items, opts = {}) {
   return `<div class="hbar">${rows || '<div class="empty-sm">داده‌ای برای نمایش نیست</div>'}</div>`;
 }
 
-/** جرقه‌نما (sparkline) برای کارت‌های KPI */
+/**
+ * جرقه‌نما (sparkline) واکنش‌گرا برای کارت‌های KPI
+ * با preserveAspectRatio="none" و width=100% در هر عرض کارت کشیده می‌شود.
+ */
 export function sparkline(values, color = '#2f6df6', W = 120, H = 34) {
   const vals = values.map(Number);
   if (!vals.length) return '';
@@ -171,9 +174,14 @@ export function sparkline(values, color = '#2f6df6', W = 120, H = 34) {
     const y = H - 3 - ((v - min) / rng) * (H - 6);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="none">
-    <polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity="0.12"/>
-    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  const last = pts.split(' ').pop().split(',');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="spg-${color.replace('#', '')}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity="0.28"/><stop offset="1" stop-color="${color}" stop-opacity="0.02"/>
+    </linearGradient></defs>
+    <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#spg-${color.replace('#', '')})"/>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="${color}" stroke="#fff" stroke-width="1"/>
   </svg>`;
 }
 
