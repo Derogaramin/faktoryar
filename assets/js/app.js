@@ -3,7 +3,7 @@
  * ترتیب: بارگذاری داده → اعمال تنظیمات → ساخت پوسته → ثبت مسیرها → شروع
  */
 import { init as initDB, settings, setSettings, on, query, repo, countAll, log } from './data/db.js';
-import { load as loadStore, storageInfo, onLoad as onStoreEvent, getPrefs, setPrefs, APP_VERSION } from './data/store.js';
+import { load as loadStore, storageInfo, onLoad as onStoreEvent, getPrefs, setPrefs, APP_VERSION, STORAGE_KEY, saveDraft, loadDraft, clearDraft } from './data/store.js';
 import { setNumberSettings, money } from './utils/numbers.js';
 import { initTheme, applyTheme } from './ui/theme.js';
 import { buildLayout, refreshTopbar, openGlobalSearch } from './ui/layout.js';
@@ -260,6 +260,13 @@ function bindDataEvents() {
   document.addEventListener('click', e => {
     const chip = e.target.closest('#userChip');
     if (chip) showUserMenu(chip);
+  });
+
+  // تغییر داده در تب/پنجره دیگر (نقد C-11)
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY || !e.newValue) return;
+    const t = toast('داده سامانه در پنجره/تب دیگری تغییر کرد. برای دیدن تغییرات، صفحه را تازه‌سازی کنید. <button class="t-link" id="reloadTab">تازه‌سازی</button>', 'warning', 12000);
+    setTimeout(() => document.getElementById('reloadTab')?.addEventListener('click', () => location.reload()), 30);
   });
 
   // هشدار پرشدن حافظه
