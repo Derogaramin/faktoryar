@@ -14,8 +14,9 @@ final class Auth
     public static function checkApiKey(): void
     {
         $sent = $_SERVER['HTTP_X_API_KEY'] ?? '';
-        if ($sent === '') {
-            foreach ([getallheaders()['X-Api-Key'] ?? '', getallheaders()['x-api-key'] ?? ''] as $h) {
+        if ($sent === '' && function_exists('getallheaders')) {
+            $headers = getallheaders();
+            foreach ([$headers['X-Api-Key'] ?? '', $headers['x-api-key'] ?? ''] as $h) {
                 if ($h !== '') { $sent = $h; break; }
             }
         }
