@@ -416,6 +416,25 @@ export async function runAll(onProgress) {
   const merged = db.importAll({ data: { products: { np: { id: 'np', name: 'جدید', updatedAt: new Date().toISOString() } } } }, 'merge');
   eq('ادغام', merged.added, 1);
   ok('پشتیبان داخلی چرخشی', (() => { for (let i = 0; i < 8; i++) storeMod.pushInternalBackup('تست', 5); return storeMod.listInternalBackups().length <= 5; })());
+  // C-05: بدنه پشتیبان‌ها نباید کلید اصلی داده را بزرگ کند
+  {
+    const sizeBefore = JSON.stringify(db.exportAll().data).length;
+    storeMod.pushInternalBackup('آزمون جداسازی', 5);
+    const sizeAfter = JSON.stringify(db.exportAll().data).length;
+    ok('C-05: پشتیبان داخلی حجم کلید اصلی را زیاد نمی‌کند', (sizeAfter - sizeBefore) < 300, `اختلاف: ${sizeAfter - sizeBefore} بایت`);
+    ok('C-05: بدنه پشتیبان در کلید مستقل است', !!globalThis.localStorage.getItem('faktoryar_bk_' + storeMod.listInternalBackups()[0].id));
+    ok('C-05: گزارش حجم جداگانه پشتیبان‌ها', storeMod.storageInfo().backupsSize > 0);
+    const bid = storeMod.listInternalBackups()[0].id;
+    ok('حذف پشتیبان داخلی', storeMod.deleteInternalBackup(bid) === true && !storeMod.listInternalBackups().some(b => b.id === bid));
+  }
+  // C-10: پیش‌نویس خودکار فرم
+  {
+    storeMod.saveDraft('doc_sale', { items: [{ name: 'آزمون', qty: 2 }], savedAt: new Date().toISOString() });
+    const d = storeMod.loadDraft('doc_sale');
+    ok('C-10: ذخیره/خواندن پیش‌نویس', d && d.items.length === 1);
+    storeMod.clearDraft('doc_sale');
+    ok('C-10: پاک‌کردن پیش‌نویس', storeMod.loadDraft('doc_sale') === null);
+  }
   const bk = storeMod.listInternalBackups()[0].id;
   db.cmd.add('products', { id: 'tmp_del', name: 'حذف‌شدنی' }, { silent: true });
   storeMod.restoreInternalBackup(bk);
