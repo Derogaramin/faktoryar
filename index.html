@@ -10,6 +10,25 @@
 <meta name="keywords" content="حسابداری, فارسی, خرید, فروش, انبار, تولید, تقویم شمسی, آفلاین, PWA, فاکتوریار">
 <meta name="robots" content="index, follow">
 
+<!-- رفع V-13: CSP سمت کلاینت.
+     در حالت آفلاین‌اول، همه‌ی منابع same-origin هستند؛ connect-src به دامنه‌ی
+     سامانه مؤدیان (api.tax.gov.ir) و سرورهای کاربر (خط کلی) محدود شده است.
+     object-src 'none' و base-uri 'self' برای جلوگیری از plugin/object مخرب.
+     اگر در آینده دامنه‌ی خارجی جدیدی اضافه کردید، این CSP را به‌روز کنید. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; \
+               script-src 'self'; \
+               style-src 'self' 'unsafe-inline'; \
+               img-src 'self' data: blob:; \
+               font-src 'self' data:; \
+               connect-src 'self' https://api.tax.gov.ir http: https:; \
+               object-src 'none'; \
+               base-uri 'self'; \
+               form-action 'self'; \
+               frame-ancestors 'self'; \
+               manifest-src 'self'; \
+               worker-src 'self';">
+
 <!-- Open Graph / Social Media -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="فاکتوریار — سامانه حسابداری خرید، فروش، تولید و انبار">
