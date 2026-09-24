@@ -3,7 +3,7 @@
  */
 import { h, append, el, clear, icon, options, escapeHtml } from '../utils/dom.js';
 import { money, num, toFa, getNumberSettings, toNumber } from '../utils/numbers.js';
-import { jFormat, todayJ, pad, calendarGrid, WEEK_DAYS_SHORT, J_MONTHS, parseJalali } from '../utils/jalaali.js';
+import { jFormat, todayJ, pad, calendarGrid, WEEK_DAYS_SHORT, J_MONTHS, parseJalali, toGregorian, jMonthLength } from '../utils/jalaali.js';
 import { debounce } from '../utils/helpers.js';
 
 const L = v => getNumberSettings().faDigits ? toFa(v) : String(v);
@@ -373,10 +373,13 @@ export function datePicker({ name = 'date', value = '', min = '', max = '', plac
   let pop = null;
 
   function commit(v, fire = true) {
-    wrap.dataset.dateValue = v || '';
-    input.value = v || '';
+    const nv = v || '';
+    const changed = wrap.dataset.dateValue !== nv;
+    wrap.dataset.dateValue = nv;
+    input.value = nv;
     input.setAttribute('aria-expanded', 'false');
-    if (fire) input.dispatchEvent(new Event('change', { bubbles: true }));
+    // فقط وقتی مقدار واقعاً عوض شده رویداد بفرست تا حلقه commit↔parseInput شکل نگیرد
+    if (fire && changed) input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function parseInput() {
@@ -412,6 +415,7 @@ export function datePicker({ name = 'date', value = '', min = '', max = '', plac
     input.setAttribute('aria-expanded', 'true');
     setTimeout(() => {
       document.addEventListener('mousedown', onOutside, true);
+      document.addEventListener('keydown', onKey, true);
       window.addEventListener('resize', position);
       window.addEventListener('scroll', position, true);
     }, 0);
@@ -421,11 +425,16 @@ export function datePicker({ name = 'date', value = '', min = '', max = '', plac
     if (pop && !pop.contains(e.target) && !wrap.contains(e.target)) closePop();
   }
 
+  function onKey(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); closePop(); }
+  }
+
   function closePop() {
     if (!pop) return;
     pop.remove(); pop = null;
     input.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', onOutside, true);
+    document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', position);
     window.removeEventListener('scroll', position, true);
   }
