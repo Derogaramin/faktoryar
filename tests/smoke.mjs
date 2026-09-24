@@ -182,6 +182,42 @@ for (const [name, loader, fn] of CRUD_VIEWS) {
   }
 }
 
+// ---- آزمون تعامل با انتخابگر تاریخ (رگرسیون: بازگشت بی‌پایان و نماد تعریف‌نشده) ----
+try {
+  const before = errors.length;
+  const docsView = await (await import('../assets/js/views/documents.js')).documentsView({}, 'sale');
+  content.innerHTML = '';
+  content.appendChild(docsView);
+  const dpBtn = content.querySelector('.dp-btn');
+  if (!dpBtn) throw new Error('دکمه تقویم پیدا نشد');
+  dpBtn.click();
+  await new Promise(r => setTimeout(r, 50));
+  const pop = document.body.querySelector('.dp-pop');
+  if (!pop) throw new Error('پاپ‌آپ تقویم باز نشد');
+  const cells = pop.querySelectorAll('.dp-cell:not(.empty)');
+  if (cells.length < 28 || cells.length > 31) throw new Error('تعداد روزهای ماه نامعتبر: ' + cells.length);
+  if (!pop.querySelector('.dp-head select')) throw new Error('select ماه/سال وجود ندارد');
+  // کلیک روی یک روز معتبر
+  const target = [...cells].find(c => !c.disabled);
+  target.click();
+  await new Promise(r => setTimeout(r, 30));
+  const input = content.querySelector('.dp-input');
+  if (!/^\d{4}\/\d{2}\/\d{2}$/.test(input.value)) throw new Error('مقدار ورودی پس از انتخاب معتبر نیست: ' + input.value);
+  if (document.body.querySelector('.dp-pop')) throw new Error('پاپ‌آپ پس از انتخاب بسته نشد');
+  // بازکردن دوباره و بستن با Esc
+  dpBtn.click();
+  await new Promise(r => setTimeout(r, 30));
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  pop.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  if (errors.length > before) throw new Error('خطای کنسول هنگام کار با تقویم: ' + errors.slice(before).join(' | ').slice(0, 200));
+  pass++;
+  console.log('  ✓ انتخابگر تاریخ: باز شدن، رندر روزها، انتخاب و بسته‌شدن');
+} catch (e) {
+  fail++;
+  console.log('  ✗ انتخابگر تاریخ — ' + e.message);
+}
+document.querySelectorAll('.dp-pop').forEach(p => p.remove());
+
 // ---- آزمون نمایش جزئیات یک فاکتور ----
 try {
   const anyDoc = db.query.all('documents').find(d => d.status === 'confirmed' && d.type === 'sale');
