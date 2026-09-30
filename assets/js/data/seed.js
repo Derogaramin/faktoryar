@@ -5,8 +5,9 @@
  */
 import { getDB, setDB, query, cmd, touch, emit, setSettings, log } from '../data/db.js';
 import { defaultDB } from './store.js';
+import { hashPin } from '../utils/sha256.js';
 import { toNumber, round } from '../utils/numbers.js';
-import { jFormat, toJalali, pad, jalaliToDate } from '../utils/jalaali.js';
+import { jFormat, toJalali, pad, jalaliToDate, todayJ } from '../utils/jalaali.js';
 import { postMovement, getStock, manualMovement, transferStock } from '../domain/inventory.js';
 import { saveDoc } from '../domain/documents.js';
 import { addCheque, transition } from '../domain/cheques.js';
@@ -206,11 +207,18 @@ export function seed({ replace = true } = {}) {
   }, { silent: true }));
 
   // ۴) کاربران نمونه
-  cmd.add('users', { id: 'u_admin', username: 'admin', name: 'مدیر سیستم', role: 'admin', pin: '1234', active: true }, { silent: true });
-  cmd.add('users', { id: 'u_acc', username: 'accountant', name: 'زهرا احمدی', role: 'accountant', pin: '2468', active: true }, { silent: true });
-  cmd.add('users', { id: 'u_wh', username: 'warehouse', name: 'رضا مرادی', role: 'warehouse', pin: '1357', active: true }, { silent: true });
+  cmd.add('users', { id: 'u_admin', username: 'admin', name: 'مدیر سیستم', role: 'admin', pinHash: hashPin('1234', 'u_admin'), active: true }, { silent: true });
+  cmd.add('users', { id: 'u_acc', username: 'accountant', name: 'زهرا احمدی', role: 'accountant', pinHash: hashPin('2468', 'u_acc'), active: true }, { silent: true });
+  cmd.add('users', { id: 'u_wh', username: 'warehouse', name: 'رضا مرادی', role: 'warehouse', pinHash: hashPin('1357', 'u_wh'), active: true }, { silent: true });
 
   touch(true);
+
+  // ۴-ب) دارایی‌های ثابت نمونه
+  const ty = todayJ();
+  const dstr2 = (y, m, d) => `${y}/${pad(m)}/${pad(d)}`;
+  cmd.add('assets', { id: 'as_1', code: 'FA-001', name: 'وانت بار ایسوزو ۱۳۹۸', category: 'vehicle', location: 'پارکینگ انبار مرکزی', purchaseDate: dstr2(ty.jy - 1, 4, 12), cost: 980000000, salvage: 180000000, lifeMonths: 60, active: true }, { silent: true });
+  cmd.add('assets', { id: 'as_2', code: 'FA-002', name: 'دستگاه برش CNC چوب', category: 'machine', location: 'سوله تولید', purchaseDate: dstr2(ty.jy - 1, 8, 3), cost: 1450000000, salvage: 150000000, lifeMonths: 96, active: true }, { silent: true });
+  cmd.add('assets', { id: 'as_3', code: 'FA-003', name: 'مبلمان اداری دفتر مرکزی', category: 'furniture', location: 'دفتر مرکزی', purchaseDate: dstr2(ty.jy, 1, 20), cost: 320000000, salvage: 20000000, lifeMonths: 48, active: true }, { silent: true });
 
   // ۵) موجودی ابتدای دوره
   seedOpeningStock();
