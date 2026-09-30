@@ -4,6 +4,7 @@
  */
 import { DEFAULT_SETTINGS } from './defaults.js';
 import { clone, sizeOf, humanSize } from '../utils/helpers.js';
+import { hashPin } from '../utils/sha256.js';
 
 export const APP_VERSION = '1.0.0';
 export const STORAGE_KEY = 'faktoryar_db_v1';
@@ -11,7 +12,7 @@ export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
 export const QUOTA_WARN_BYTES = 3.6 * 1024 * 1024;
 
-const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'coa', 'outbox', 'counters', 'logs', 'users', 'backups'];
+const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'coa', 'outbox', 'assets', 'counters', 'logs', 'users', 'backups'];
 
 let db = null;
 let dirty = false;
@@ -69,7 +70,20 @@ export function migrate(d) {
   out.settings = deepMerge(clone(base.settings), d.settings || {});
   for (const c of COLLECTIONS) if (!out[c] || typeof out[c] !== 'object') out[c] = c === 'logs' || c === 'backups' ? [] : {};
   if (!Array.isArray(out.logs)) out.logs = [];
+  migratePinHashes(out);
   return out;
+}
+
+/** C-17: تبدیل PIN متن روشن به هش نمک‌دار (یک‌باره برای هر کاربر) */
+function migratePinHashes(d) {
+  const users = d && d.users;
+  if (!users || typeof users !== 'object') return;
+  for (const u of Object.values(users)) {
+    if (u && u.pin && !u.pinHash) {
+      u.pinHash = hashPin(String(u.pin), u.id);
+      delete u.pin;
+    }
+  }
 }
 
 function deepMerge(target, src) {
