@@ -212,7 +212,7 @@ export const ACCOUNT_TYPES = {
 /** سطوح دسترسی هر نقش (کلیدهای منطقی) */
 export const PERMISSIONS = {
   admin: ['*'],
-  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'ledger', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'settings:view'],
+  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'ledger', 'assets', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'settings:view'],
   warehouse: ['dashboard', 'inventory', 'stock', 'stocktake', 'products:view', 'production:view', 'reports:inventory'],
   sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view', 'cheques:view'],
   viewer: ['dashboard', 'reports'],
@@ -243,7 +243,7 @@ export const ROUTE_PERMISSIONS = {
 
   products: 'products', categories: 'products', parties: 'parties',
 
-  cheques: 'cheques', ledger: 'ledger', mouodian: 'mouodian',
+  cheques: 'cheques', ledger: 'ledger', mouodian: 'mouodian', assets: 'assets',
   settings: 'settings', data: 'data', users: 'users', logs: 'logs',
   guide: 'guide', about: 'guide',
 };
