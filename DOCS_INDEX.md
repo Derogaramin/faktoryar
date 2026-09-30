@@ -12,6 +12,7 @@
 |-----|-------|-------|
 | [README.md](README.md) | معرفی پروژه، شروع سریع، امکانات | همه |
 | [CHANGELOG.md](CHANGELOG.md) | سند تغییرات هر نسخه | کاربران، توسعه‌دهندگان |
+| [ROADMAP.md](ROADMAP.md) | نقشه‌ی راه نسخه‌های آینده (v1.4.2 → v2.0.0) | همه |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | راهنمای مشارکت در پروژه | توسعه‌دهندگان |
 | [RELEASE_PROCESS.md](RELEASE_PROCESS.md) | فرایند نسخه‌گذاری و انتشار | نگهدارندگان |
 | [VERSION_DIFFERENCES.md](VERSION_DIFFERENCES.md) | تحلیل تفاوت‌های میان نسخه‌ها | تحلیل‌گران، توسعه‌دهندگان |
