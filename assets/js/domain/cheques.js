@@ -10,6 +10,7 @@ import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, jalaliToDate, daysBetween, parseJalali } from '../utils/jalaali.js';
 import { CHEQUE_KIND, CHEQUE_STATUS, CHEQUE_TRANSITIONS, CHEQUE_TRANSITIONS_PAYABLE } from '../data/defaults.js';
 import { addFinance } from './finance.js';
+import { assertOpen } from './period.js';
 
 const cmp = (a, b) => {
   const da = parseJalali(a), db2 = parseJalali(b);
@@ -25,6 +26,7 @@ export function addCheque(data) {
   if (toNumber(data.amount) <= 0) throw new Error('مبلغ چک باید بزرگ‌تر از صفر باشد');
   if (!data.dueDate) throw new Error('تاریخ سررسید الزامی است');
   if (data.issueDate && cmp(data.dueDate, data.issueDate) < 0) throw new Error('سررسید نمی‌تواند پیش از تاریخ صدور باشد');
+  assertOpen(data.issueDate || jFormat(new Date()), 'ثبت چک');
 
   const rec = {
     id: data.id || uid('chq_'),
@@ -83,6 +85,7 @@ export function transition(id, action, opts = {}) {
     throw new Error(`انتقال «${c.status}» → «${action}» مجاز نیست`);
   }
   const date = opts.date || jFormat(new Date());
+  assertOpen(date, 'تغییر وضعیت چک');
   const note = opts.note || '';
   const accountId = opts.accountId || c.accountId || '';
   const history = [...(c.history || []), { date, action, note }];
