@@ -117,7 +117,11 @@ final class Auth
         return $token;
     }
 
-    /** استخراج توکن از همه مسیرهای ممکن: Authorization، X-Auth-Token، ?token=، بدنه POST */
+    /** استخراج توکن از مسیرهای امن: Authorization، X-Auth-Token، بدنه POST.
+     *  رفع V-09: مسیر ?token= در query string حذف شد. توکن در URL می‌تواند به
+     *  access log وب‌سرور، تاریخچه‌ی مرورگر، و هدر Referer به سایت‌های خارجی
+     *  نشت کند. در صورت نیاز به پاس توکن در URL (مانند دانلود مستقیم)، کلاینت
+     *  باید یک توکن کوتاه‌عمر با scope محدود صادر کند (در نسخه‌های بعدی). */
     public static function bearerToken(): string
     {
         $header = self::header('Authorization');
@@ -127,12 +131,6 @@ final class Auth
         $alt = self::header('X-Auth-Token');
         if ($alt !== '') {
             return $alt;
-        }
-        // آخرین راه نجات: پارامتر پرس‌وجو (برای هاست‌هایی که هیچ هدر سفارشی را عبور نمی‌دهند)
-        $q = $_GET['token'] ?? '';
-        if (is_string($q) && $q !== '') {
-            // در query string، علامت «+» به فاصله تبدیل می‌شود
-            return trim(str_replace(' ', '+', $q));
         }
         $body = $GLOBALS['FK_INPUT'] ?? null;
         if (is_array($body) && isset($body['token']) && is_string($body['token']) && $body['token'] !== '') {
