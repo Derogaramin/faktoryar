@@ -6,6 +6,7 @@ import { uid } from '../utils/helpers.js';
 import { toNumber, round, safeDiv } from '../utils/numbers.js';
 import { jFormat, daysBetween, parseJalali } from '../utils/jalaali.js';
 import { FINANCE_TYPES, EXPENSE_CATEGORIES } from '../data/defaults.js';
+import { assertOpen } from './period.js';
 
 /* ---------------- ثبت تراکنش مالی ---------------- */
 
@@ -14,6 +15,7 @@ export function addFinance(data) {
   if (!FINANCE_TYPES[type]) throw new Error('نوع تراکنش نامعتبر');
   if (toNumber(data.amount) <= 0) throw new Error('مبلغ باید بزرگ‌تر از صفر باشد');
   if ((type === 'receipt' || type === 'payment') && !data.partyId) throw new Error('انتخاب طرف حساب الزامی است');
+  assertOpen(data.date || jFormat(new Date()), 'ثبت تراکنش مالی');
 
   const docNumber = data.docNumber || nextDocNumber(type, data.date).docNumber;
   const rec = {
@@ -45,6 +47,8 @@ export function addFinance(data) {
 }
 
 export function updateFinance(id, patch) {
+  const cur = query.find('finance', id);
+  assertOpen((patch && patch.date) || (cur && cur.date) || '', 'ویرایش تراکنش مالی');
   const rec = cmd.update('finance', id, patch);
   touch(true);
   emit('change:finance', { action: 'update', record: rec });
@@ -53,6 +57,7 @@ export function updateFinance(id, patch) {
 
 export function removeFinance(id) {
   const rec = query.find('finance', id);
+  if (rec) assertOpen(rec.date, 'حذف تراکنش مالی');
   cmd.remove('finance', id, { silent: true });
   log('حذف تراکنش مالی', 'finance', id, rec ? `${FINANCE_TYPES[rec.type].label} ${rec.amount}` : '');
   touch(true);
