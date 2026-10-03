@@ -9,6 +9,7 @@ import { jFormat, parseJalali } from '../utils/jalaali.js';
 import { computeDoc, normalizeItem } from './costing.js';
 import { postMovements, unpostByRef, getStock, unitCost, ensureIndex } from './inventory.js';
 import { DOC_TYPES } from '../data/defaults.js';
+import { assertOpen } from './period.js';
 import { taxUid } from '../utils/helpers.js';
 
 /* ---------------- ساخت سند ---------------- */
@@ -82,6 +83,7 @@ export function previewCalc(type, data) {
 
 export function saveDoc(type, data, { confirm = false } = {}) {
   const existing = data.id ? repo.document(data.id) : null;
+  assertOpen(data.date || (existing && existing.date) || '', 'ثبت یا ویرایش سند');
   const doc = buildDoc(type, { ...data, id: existing ? existing.id : undefined, docNumber: existing ? existing.docNumber : undefined });
 
   // کنترل موجودی
@@ -209,6 +211,7 @@ export function confirmDoc(id) {
   const doc = repo.document(id);
   if (!doc) throw new Error('سند یافت نشد');
   if (doc.status === 'confirmed') return doc;
+  assertOpen(doc.date, 'تأیید سند');
   const st = settings();
   const issues = checkStock(doc.type, doc);
   if (issues.length && st.inventory.blockOversell) {
@@ -226,6 +229,7 @@ export function confirmDoc(id) {
 export function cancelDoc(id, reason = '') {
   const doc = repo.document(id);
   if (!doc) throw new Error('سند یافت نشد');
+  assertOpen(doc.date, 'ابطال سند');
   if (doc.status !== 'confirmed') {
     cmd.update('documents', id, { status: 'cancelled', cancelReason: reason }, { silent: true });
   } else {
@@ -280,6 +284,7 @@ export function convertProforma(id, date = jFormat(new Date())) {
 export function deleteDoc(id, hard = false) {
   const doc = repo.document(id);
   if (!doc) return false;
+  assertOpen(doc.date, 'حذف سند');
   if (doc.status === 'confirmed') {
     if (!hard) throw new Error('سند تأییدشده را ابتدا باطل کنید');
     unpostDoc(doc);
