@@ -9,6 +9,7 @@ import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, jalaliToDate } from '../utils/jalaali.js';
 import { movingAverageCost } from './costing.js';
 import { MOVEMENT_TYPES } from '../data/defaults.js';
+import { assertOpen } from './period.js';
 
 /* ---------------- ایندکس حافظه‌ای ---------------- */
 const INDEX = new Map();          // `productId|warehouseId` → {qty, cost}
@@ -247,6 +248,7 @@ export function movements(filter = {}) {
 
 /** رسید/حواله دستی */
 export function manualMovement({ type = 'receipt', date, productId, warehouseId, qty, unitCost, note = '', refNumber = '' }) {
+  assertOpen(date || jFormat(new Date()), 'ثبت رسید/حواله');
   const sign = MOVEMENT_TYPES[type] ? MOVEMENT_TYPES[type].sign : 1;
   const m = postMovement({
     type, date: date || jFormat(new Date()), productId, warehouseId,
@@ -260,6 +262,7 @@ export function manualMovement({ type = 'receipt', date, productId, warehouseId,
 
 /** انتقال بین دو انبار */
 export function transferStock({ date, productId, fromWarehouseId, toWarehouseId, qty, note = '', refNumber = '' }) {
+  assertOpen(date || jFormat(new Date()), 'انتقال بین انبارها');
   const st = getStock(productId, fromWarehouseId);
   const q = Math.abs(toNumber(qty));
   if (q > st.qty) throw new Error(`موجودی انبار مبدأ (${st.qty}) کمتر از مقدار انتقال (${q}) است`);
@@ -273,6 +276,7 @@ export function transferStock({ date, productId, fromWarehouseId, toWarehouseId,
 
 /** انبارگردانی: ثبت کسری/اضافه */
 export function applyStocktake({ date, warehouseId, lines = [], note = '', refNumber = '' }) {
+  assertOpen(date || jFormat(new Date()), 'ثبت انبارگردانی');
   const applied = [];
   for (const l of lines) {
     const sys = getStock(l.productId, warehouseId).qty;
