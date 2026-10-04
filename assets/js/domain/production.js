@@ -6,6 +6,7 @@ import { uid, clone } from '../utils/helpers.js';
 import { toNumber, round, safeDiv } from '../utils/numbers.js';
 import { jFormat } from '../utils/jalaali.js';
 import { postMovement, getStock, unitCost } from './inventory.js';
+import { assertOpen } from './period.js';
 
 /** ساخت/به‌روزرسانی برگه تولید (بدون ثبت) */
 export function buildOrder(data = {}) {
@@ -67,6 +68,7 @@ export function buildOrder(data = {}) {
 }
 
 export function saveOrder(data, { confirm = false } = {}) {
+  assertOpen(data.date || '', 'ثبت برگه تولید');
   const order = buildOrder(data);
   if (!order.productId) throw new Error('محصول خروجی را انتخاب کنید');
   if (!order.qty) throw new Error('تعداد تولید را وارد کنید');
@@ -141,6 +143,7 @@ export function confirmOrder(id) {
   const o = query.find('production', id);
   if (!o) throw new Error('برگه تولید یافت نشد');
   if (o.status === 'confirmed') return o;
+  assertOpen(o.date, 'تأیید برگه تولید');
   postOrder(o);
   cmd.update('production', id, { status: 'confirmed', confirmedAt: new Date().toISOString() }, { silent: true });
   log('تأیید برگه تولید', 'production', id, o.orderNumber);
@@ -152,6 +155,7 @@ export function confirmOrder(id) {
 export function cancelOrder(id, reason = '') {
   const o = query.find('production', id);
   if (!o) throw new Error('برگه تولید یافت نشد');
+  assertOpen(o.date, 'ابطال برگه تولید');
   if (o.status === 'confirmed') unpostOrder(o);
   cmd.update('production', id, { status: 'cancelled', cancelReason: reason }, { silent: true });
   log('ابطال برگه تولید', 'production', id, o.orderNumber);
