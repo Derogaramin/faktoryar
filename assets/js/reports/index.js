@@ -1,7 +1,7 @@
 /**
  * فاکتوریار — موتور گزارش‌گیری (سود و زیان، خرید/فروش، موجودی، اشخاص، تولید، نقدینگی)
  */
-import { query, repo } from '../data/db.js';
+import { query, repo, getDB } from '../data/db.js';
 import { toNumber, round, safeDiv, sum } from '../utils/numbers.js';
 import { parseJalali, monthKey, lastMonths, jMonthLabel, jalaliToDate, eachDay, pad, monthRange, yearRange, jFormat } from '../utils/jalaali.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, DOC_TYPES } from '../data/defaults.js';
@@ -14,17 +14,37 @@ const cmp = (a, b) => {
   return (da.jy - db.jy) || (da.jm - db.jm) || (da.jd - db.jd);
 };
 
+/* ---------- کش سطح ماژول (نقد C-25) ----------
+   فهرست‌های پایه بر اساس meta.rev کش می‌شوند؛ هر تغییر داده (touch)
+   rev را بالا می‌برد و کش را باطل می‌کند. */
+let _rev = -1;
+let _base = null;
+function base() {
+  const rev = Number(getDB().meta.rev || 0);
+  if (!_base || _rev !== rev) {
+    _base = {
+      docs: query.all('documents'),
+      fins: query.all('finance'),
+      movs: query.all('movements'),
+      prods: query.all('production'),
+    };
+    _rev = rev;
+  }
+  return _base;
+}
+export function invalidateReportCache() { _rev = -1; _base = null; }
+
 const inRange = (d, from, to) => (!from || cmp(d, from) >= 0) && (!to || cmp(d, to) <= 0);
 
 /** اسناد قطعی در بازه */
 function docs(from, to, types) {
-  return query.where('documents', d => d.status === 'confirmed' && (!types || types.includes(d.type)) && inRange(d.date, from, to));
+  return base().docs.filter(d => d.status === 'confirmed' && (!types || types.includes(d.type)) && inRange(d.date, from, to));
 }
 function fins(from, to, types) {
-  return query.where('finance', f => (!types || types.includes(f.type)) && inRange(f.date, from, to));
+  return base().fins.filter(f => (!types || types.includes(f.type)) && inRange(f.date, from, to));
 }
 function movs(from, to, types) {
-  return query.where('movements', m => (!types || types.includes(m.type)) && inRange(m.date, from, to));
+  return base().movs.filter(m => (!types || types.includes(m.type)) && inRange(m.date, from, to));
 }
 
 /* ================== فروش ================== */
@@ -184,7 +204,7 @@ function pnlPeriod(from, to) {
   const cogs = round(cogsFromSales - cogsReturnOffset);
 
   // تولید دوره (بهای تولید به موجودی کالای ساخته‌شده منتقل و هنگام فروش در COGS شناسایی می‌شود)
-  const prodOrders = query.where('production', o => o.status === 'confirmed' && inRange(o.date, from, to));
+  const prodOrders = base().prods.filter(o => o.status === 'confirmed' && inRange(o.date, from, to));
   const productionCost = round(prodOrders.reduce((a, o) => a + toNumber(o.totalCost), 0));
 
   // هزینه‌ها
@@ -332,7 +352,8 @@ export function customerPerformance({ from = '', to = '', limit = 10 } = {}) {
 export function monthlyTrend(months = 12, ref) {
   const keys = lastMonths(months, ref);
   const map = new Map(keys.map(k => [k, { key: k, sale: 0, saleCount: 0, purchase: 0, purchaseCount: 0, cogs: 0, expense: 0, profit: 0, vat: 0 }]));
-  for (const d of query.where('documents', d => d.status === 'confirmed')) {
+  for (const d of base().docs) {
+    if (d.status !== 'confirmed') continue;
     const k = monthKey(d.date);
     if (!map.has(k)) continue;
     const g = map.get(k);
@@ -341,11 +362,13 @@ export function monthlyTrend(months = 12, ref) {
     else if (d.type === 'purchase') { g.purchase += toNumber(d.calc.totalNet); g.purchaseCount++; }
     else if (d.type === 'purchase_return') { g.purchase -= toNumber(d.calc.totalNet); }
   }
-  for (const m of query.where('movements', m => m.type === 'sale')) {
+  for (const m of base().movs) {
+    if (m.type !== 'sale') continue;
     const k = monthKey(m.date);
     if (map.has(k)) map.get(k).cogs += Math.abs(toNumber(m.qty)) * toNumber(m.unitCost);
   }
-  for (const f of query.where('finance', f => f.type === 'expense')) {
+  for (const f of base().fins) {
+    if (f.type !== 'expense') continue;
     const k = monthKey(f.date);
     if (map.has(k)) map.get(k).expense += toNumber(f.amount);
   }
@@ -362,11 +385,13 @@ export function dailyTrend(days = 30, ref) {
   const start = new Date(end.getTime() - (days - 1) * 86400000);
   const keys = eachDay(jFormat(start), jFormat(end));
   const map = new Map(keys.map(k => [k, { key: k, sale: 0, count: 0, profit: 0, cogs: 0 }]));
-  for (const d of query.where('documents', d => d.status === 'confirmed' && d.type === 'sale' && map.has(d.date))) {
+  for (const d of base().docs) {
+    if (d.status !== 'confirmed' || d.type !== 'sale' || !map.has(d.date)) continue;
     const g = map.get(d.date);
     g.sale += toNumber(d.calc.totalNet); g.count++;
   }
-  for (const m of query.where('movements', m => m.type === 'sale' && map.has(m.date))) {
+  for (const m of base().movs) {
+    if (m.type !== 'sale' || !map.has(m.date)) continue;
     const g = map.get(m.date);
     g.cogs += Math.abs(toNumber(m.qty)) * toNumber(m.unitCost);
   }
@@ -412,7 +437,7 @@ export function dashboardKPIs() {
     trend: monthlyTrend(6),
     daily: dailyTrend(14),
     vat: vatSummary({ from: yr.from, to: yr.to }),
-    recentDocs: query.all('documents').sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 6),
+    recentDocs: [...base().docs].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 6),
     topProducts: productPerformance({ from: mr.from, to: mr.to, limit: 5 }).top,
     topCustomers: customerPerformance({ from: mr.from, to: mr.to, limit: 5 }).top,
     salesByCategory: salesByCategory({ from: mr.from, to: mr.to }),
