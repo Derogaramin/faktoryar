@@ -14,6 +14,7 @@ import { toNumber, round } from '../utils/numbers.js';
 import { jFormat, parseJalali, jalaliToDate } from '../utils/jalaali.js';
 import { EXPENSE_CATEGORIES } from '../data/defaults.js';
 import { getStock } from '../domain/inventory.js';
+import { assertOpen } from '../domain/period.js';
 
 /* ---------------- نمودار حساب‌ها ---------------- */
 
@@ -24,6 +25,7 @@ export const DEFAULT_COA = [
   { code: '1150', name: 'اسناد دریافتنی (چک)', type: 'asset', nature: 'debit' },
   { code: '1200', name: 'موجودی کالا', type: 'asset', nature: 'debit' },
   { code: '1300', name: 'مالیات بر ارزش افزوده خرید (اعتبار)', type: 'asset', nature: 'debit' },
+  { code: '1500', name: 'استهلاک انباشته دارایی ثابت', type: 'asset', nature: 'credit' },
   { code: '2100', name: 'حساب‌های پرداختنی تجاری', type: 'liability', nature: 'credit' },
   { code: '2150', name: 'اسناد پرداختنی (چک)', type: 'liability', nature: 'credit' },
   { code: '2200', name: 'مالیات بر ارزش افزوده فروش', type: 'liability', nature: 'credit' },
@@ -39,6 +41,7 @@ export const DEFAULT_COA = [
   { code: '5400', name: 'تولید در جریان', type: 'cogs', nature: 'debit' },
   { code: '5500', name: 'ضایعات و اختلاف انبار', type: 'cogs', nature: 'debit' },
   { code: '6100', name: 'هزینه اداری و عمومی', type: 'expense', nature: 'debit' },
+  { code: '6150', name: 'هزینه استهلاک دارایی ثابت', type: 'expense', nature: 'debit' },
   { code: '6200', name: 'هزینه فروش و بازاریابی', type: 'expense', nature: 'debit' },
   { code: '6300', name: 'هزینه تولید و سربار', type: 'expense', nature: 'debit' },
   { code: '6400', name: 'هزینه مالی و کارمزد', type: 'expense', nature: 'debit' },
@@ -59,6 +62,10 @@ export function coa() {
   let list = query.all('coa');
   if (!list.length) {
     list = DEFAULT_COA.map(a => ({ ...a, id: 'coa_' + a.code, manual: false }));
+  } else {
+    // ادغام حساب‌های پیش‌فرض جامانده (مثلاً پس از ارتقا)
+    const have = new Set(list.map(a => a.code));
+    for (const d of DEFAULT_COA) if (!have.has(d.code)) list.push({ ...d, id: 'coa_' + d.code, manual: false });
   }
   return [...list].sort((a, b) => String(a.code).localeCompare(String(b.code)));
 }
@@ -391,17 +398,18 @@ export function incomeStatement({ from = '', to = '' } = {}) {
 
 /* ---------------- سند دستی ---------------- */
 
-export function addManualEntry({ date, desc, lines }) {
+export function addManualEntry({ date, desc, lines, source = 'manual', periodKey = '' }) {
   const clean = (lines || []).filter(l => l.code && (toNumber(l.debit) || toNumber(l.credit)));
   if (clean.length < 2) throw new Error('حداقل دو خط سند لازم است');
   const dr = round(clean.reduce((a, l) => a + toNumber(l.debit), 0));
   const cr = round(clean.reduce((a, l) => a + toNumber(l.credit), 0));
   if (Math.abs(dr - cr) > 1) throw new Error(`سند متوازن نیست: بدهکار ${dr} ≠ بستانکار ${cr}`);
+  assertOpen(date, 'ثبت سند حسابداری');
   const no = nextDocNumber('journal', date).docNumber;
   const rec = cmd.add('journal', {
     no, date, desc: desc || 'سند دستی',
     lines: clean.map(l => ({ code: l.code, debit: round(toNumber(l.debit)), credit: round(toNumber(l.credit)), desc: l.desc || '' })),
-    source: 'manual',
+    source, periodKey,
   });
   log('ثبت سند دستی', 'journal', rec.id, no);
   touch(true);
