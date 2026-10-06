@@ -8,6 +8,7 @@ import { toXML, parseXML, reportToXML, invoiceToTaxXML } from '../utils/xml.js';
 import { downloadJSON, downloadCSV, downloadXML, stamp, pickFile, readJSONFile } from '../utils/files.js';
 import { toNumber } from '../utils/numbers.js';
 import { uid } from '../utils/helpers.js';
+import { saveDoc } from '../domain/documents.js';
 
 /* ---------------- تعریف ساختار خروجی‌ها ---------------- */
 
@@ -329,6 +330,131 @@ export function suggestMapping(headers, entity) {
 export function csvHeaders(text, options = {}) {
   const rows = parseCSV(text, options);
   return rows.length ? rows[0].map(h => String(h).trim()) : [];
+}
+
+/* ---------------- ورود اسناد از CSV (نقد C-19) با پیش‌نمایش dry-run ---------------- */
+
+const DOC_CSV_HEADERS = {
+  doc: ['سند', 'شماره سند', 'doc'],
+  type: ['نوع', 'نوع سند', 'type'],
+  date: ['تاریخ', 'تاریخ سند', 'date'],
+  party: ['کد طرف', 'طرف حساب', 'party'],
+  warehouse: ['کد انبار', 'انبار', 'warehouse'],
+  code: ['کد کالا', 'code'],
+  name: ['شرح کالا', 'نام کالا', 'name'],
+  qty: ['تعداد', 'مقدار', 'qty'],
+  price: ['فی', 'قیمت', 'price'],
+  disc: ['تخفیف درصد', 'discount'],
+  tax: ['مالیات درصد', 'tax'],
+  discountPercent: ['تخفیف سند درصد', 'docdiscount'],
+  paid: ['پرداختی', 'paid'],
+  note: ['توضیح', 'note'],
+};
+
+function findCol(headers, key) {
+  const cands = DOC_CSV_HEADERS[key] || [key];
+  for (const c of cands) {
+    const hit = headers.find(hh => String(hh).trim().toLowerCase() === c.toLowerCase());
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function normalizeDocType(v, def) {
+  const t = String(v || '').trim();
+  if (!t) return def;
+  if (/مرجوعی\s*خرید/.test(t)) return 'purchase_return';
+  if (/مرجوعی\s*فروش/.test(t)) return 'sale_return';
+  if (/خرید/.test(t)) return 'purchase';
+  if (/فروش/.test(t)) return 'sale';
+  return def;
+}
+
+function normalizeJDate(v) {
+  const t = String(v || '').trim();
+  const m = t.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+  if (m) return `${m[1]}/${String(m[2]).padStart(2, '0')}/${String(m[3]).padStart(2, '0')}`;
+  return '';
+}
+
+/**
+ * تجزیه CSV اسناد و گروه‌بندی ردیف‌ها به سند (dry-run؛ بدون ثبت)
+ * @returns {{docs:Array, errors:Array, warnings:Array}}
+ */
+export function parseDocumentsCSV(text, { defaultType = 'sale' } = {}) {
+  const rows = csvToObjects(text);
+  if (!rows.length) return { docs: [], errors: [{ row: 0, error: 'فایل خالی است' }], warnings: [] };
+  const headers = Object.keys(rows[0]);
+  const col = {};
+  for (const k of Object.keys(DOC_CSV_HEADERS)) col[k] = findCol(headers, k);
+  if (!col.date) return { docs: [], errors: [{ row: 0, error: 'ستون «تاریخ» یافت نشد' }], warnings: [] };
+  if (!col.code && !col.name) return { docs: [], errors: [{ row: 0, error: 'ستون «کد کالا» یا «شرح کالا» یافت نشد' }], warnings: [] };
+
+  const errors = [], warnings = [];
+  const map = new Map();
+  rows.forEach((r, idx) => {
+    const rowNo = idx + 2;
+    const docKey = String((col.doc ? r[col.doc] : '') || '').trim()
+      || `${col.date ? r[col.date] : ''}|${col.party ? r[col.party] : ''}`;
+    if (!map.has(docKey)) {
+      map.set(docKey, {
+        key: docKey,
+        type: normalizeDocType(col.type ? r[col.type] : '', defaultType),
+        date: normalizeJDate(col.date ? r[col.date] : ''),
+        partyCode: col.party ? String(r[col.party] || '').trim() : '',
+        warehouseCode: col.warehouse ? String(r[col.warehouse] || '').trim() : '',
+        discountPercent: toNumber(col.discountPercent ? r[col.discountPercent] : 0),
+        paid: toNumber(col.paid ? r[col.paid] : 0),
+        note: col.note ? String(r[col.note] || '') : '',
+        items: [],
+      });
+    }
+    const d = map.get(docKey);
+    if (!d.date) { errors.push({ row: rowNo, error: 'تاریخ نامعتبر' }); return; }
+    const code = col.code ? String(r[col.code] || '').trim() : '';
+    const nm = col.name ? String(r[col.name] || '').trim() : '';
+    const product = (code && repo.productByCode(code)) || (nm && query.first('products', x => x.name === nm)) || null;
+    if (!product) { errors.push({ row: rowNo, error: `کالا یافت نشد: ${code || nm}` }); return; }
+    const q = toNumber(col.qty ? r[col.qty] : 0);
+    if (!q) { errors.push({ row: rowNo, error: 'تعداد صفر یا نامعتبر' }); return; }
+    d.items.push({
+      productId: product.id, code: product.code, name: product.name, unit: product.unit,
+      qty: q,
+      price: toNumber(col.price ? r[col.price] : 0) || toNumber(product.salePrice || product.purchasePrice),
+      discountPercent: toNumber(col.disc ? r[col.disc] : 0),
+      taxRate: (col.tax && r[col.tax] !== '' && r[col.tax] !== undefined) ? toNumber(r[col.tax]) : toNumber(product.taxRate, settings().tax.vatRate),
+    });
+  });
+
+  const docs = [];
+  for (const d of map.values()) {
+    if (!d.items.length) { warnings.push(`سند ${d.key}: بدون ردیف معتبر — نادیده گرفته شد`); continue; }
+    const party = d.partyCode
+      ? (query.first('parties', p => String(p.code || '').toLowerCase() === d.partyCode.toLowerCase())
+         || query.first('parties', p => p.name === d.partyCode))
+      : null;
+    if (!party) { errors.push({ row: 0, error: `سند ${d.key}: طرف حساب «${d.partyCode || '—'}» یافت نشد` }); continue; }
+    const wh = d.warehouseCode ? query.first('warehouses', w => String(w.code || '').toLowerCase() === d.warehouseCode.toLowerCase()) : null;
+    docs.push({ ...d, partyId: party.id, warehouseId: wh ? wh.id : '' });
+  }
+  return { docs, errors, warnings };
+}
+
+/** ثبت اسناد تجزیه‌شده (پس از تأیید کاربر در پیش‌نمایش) */
+export function importDocuments(parsedDocs, { confirm = false } = {}) {
+  const results = [];
+  for (const d of parsedDocs) {
+    try {
+      const res = saveDoc(d.type, {
+        date: d.date, partyId: d.partyId, warehouseId: d.warehouseId || undefined,
+        items: d.items, discountPercent: d.discountPercent, paid: d.paid, note: d.note,
+      }, { confirm });
+      results.push({ ok: true, docNumber: res.doc.docNumber, type: d.type, items: d.items.length });
+    } catch (e) {
+      results.push({ ok: false, key: d.key, error: e.message });
+    }
+  }
+  return results;
 }
 
 /* ---------------- XML صورتحساب ---------------- */
