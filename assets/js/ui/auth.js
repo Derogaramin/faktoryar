@@ -6,6 +6,7 @@ import { query, settings, setSettings, cmd, log } from '../data/db.js';
 import { btn, modal, notify, L } from './components.js';
 import { USER_ROLES, PERMISSIONS, ROUTE_PERMISSIONS } from '../data/defaults.js';
 import { jFormat } from '../utils/jalaali.js';
+import { verifyPin } from '../utils/sha256.js';
 
 const E = escapeHtml;
 let idleTimer = null;
@@ -102,7 +103,7 @@ export function showLogin({ onDone = null, canSkip = false } = {}) {
   });
 
   function askPin(user) {
-    if (!user.pin) return doLogin(user);
+    if (!user.pinHash) return doLogin(user);
     const inp = h('input.inp', { type: 'password', placeholder: 'رمز عبور / PIN', autocomplete: 'current-password' });
     const pm = modal({
       title: `رمز عبور — ${E(user.name)}`, size: 'sm',
@@ -113,7 +114,7 @@ export function showLogin({ onDone = null, canSkip = false } = {}) {
       ],
     });
     function check() {
-      if (String(inp.value) === String(user.pin)) { pm.close(); doLogin(user); }
+      if (verifyPin(String(inp.value), user.id, user.pinHash)) { pm.close(); doLogin(user); }
       else { notify.error('رمز عبور نادرست است'); inp.value = ''; inp.focus(); }
     }
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
