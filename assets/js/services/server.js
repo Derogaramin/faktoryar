@@ -9,8 +9,15 @@ const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts',
 
 let timer = null;
 let busy = false;
+let sessionApiKey = null;   // نقد C-18: وقتی «ذخیره کلید» غیرفعال است، کلید فقط در حافظه نشست می‌ماند
 
-function cfg() { return settings().server || {}; }
+export function setSessionApiKey(key) { sessionApiKey = key || null; }
+export function getSessionApiKey() { return sessionApiKey; }
+
+function cfg() {
+  const c = settings().server || {};
+  return { ...c, apiKey: sessionApiKey || c.apiKey || '' };
+}
 
 function url(action) {
   const c = cfg();
@@ -136,6 +143,38 @@ export async function pullBackup(id) {
 
 export async function serverStats() {
   return await call('stats');
+}
+
+/** دریافت یک رکورد از سرور (برای حل تعارض) */
+export async function getRecord(entity, id) {
+  return await call(`get&entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(id)}`);
+}
+
+/**
+ * حل تعارض همگام‌سازی (نقد C-26)
+ * @param {Object} conflict {entity, id, reason}
+ * @param {'server'|'local'} mode
+ */
+export async function resolveConflict(conflict, mode) {
+  if (mode === 'local') {
+    const rec = query.find(conflict.entity, conflict.id);
+    if (!rec) return false;
+    // با جلو‌انداختن زمان به‌روزرسانی، نسخه محلی در همگام‌سازی بعدی برنده می‌شود
+    cmd.update(conflict.entity, conflict.id, { updatedAt: new Date(Date.now() + 5000).toISOString() }, { silent: true });
+    touch(true);
+    log('حل تعارض به نفع نسخه محلی', 'server', conflict.id, conflict.entity);
+    return true;
+  }
+  const r = await getRecord(conflict.entity, conflict.id);
+  if (r.deleted) {
+    cmd.remove(conflict.entity, conflict.id, { silent: true });
+  } else if (r.data && r.data.id) {
+    const coll = getDB()[conflict.entity];
+    if (coll) coll[r.data.id] = { ...coll[r.data.id], ...r.data };
+    touch(true);
+  }
+  log('حل تعارض به نفع نسخه سرور', 'server', conflict.id, conflict.entity);
+  return true;
 }
 
 export async function listEntities(entity, params = {}) {
