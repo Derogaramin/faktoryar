@@ -57,6 +57,7 @@ export const NAV = [
       { key: 'cheques', label: 'چک‌ها و سررسیدها', icon: 'clock' },
       { key: 'expenses', label: 'هزینه‌ها', icon: 'wallet' },
       { key: 'accounts', label: 'صندوق و بانک', icon: 'database' },
+      { key: 'assets', label: 'دارایی ثابت و استهلاک', icon: 'building' },
       { key: 'ledger', label: 'دفتر کل و ترازنامه', icon: 'book' },
     ],
   },
