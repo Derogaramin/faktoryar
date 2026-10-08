@@ -189,6 +189,7 @@ export default async function dataView(params = {}) {
         btn('ورود دسته‌بندی‌ها', { icon: 'grid', variant: 'ghost', onClick: () => importWizard('categories') }),
         btn('ورود انبارها', { icon: 'warehouse', variant: 'ghost', onClick: () => importWizard('warehouses') }),
         btn('ورود حساب‌های مالی', { icon: 'wallet', variant: 'ghost', onClick: () => importWizard('accounts') }),
+        btn('ورود اسناد (فاکتورها) از CSV', { icon: 'invoice', variant: 'primary', onClick: importDocumentsWizard }),
       ],
     }));
 
@@ -198,6 +199,77 @@ export default async function dataView(params = {}) {
   async function importWizard(entity) {
     const { importWizard: wiz } = await import('./basics.js');
     wiz(entity);
+  }
+
+  /* ---------- ویزارد ورود اسناد از CSV (نقد C-19) ---------- */
+  async function importDocumentsWizard() {
+    const { pickFile } = await import('../utils/files.js');
+    const file = await pickFile('.csv,text/csv');
+    if (!file) return;
+    const typeSel = h('select.inp', {}, [
+      h('option', { value: 'sale', text: 'پیش‌فرض: فاکتور فروش' }),
+      h('option', { value: 'purchase', text: 'پیش‌فرض: فاکتور خرید' }),
+    ]);
+    const previewBox = h('div', { style: 'margin-top:12px' });
+    let parsed = null;
+
+    function analyze() {
+      parsed = io.parseDocumentsCSV(file.content, { defaultType: typeSel.value });
+      previewBox.innerHTML = '';
+      const { docs, errors, warnings } = parsed;
+      previewBox.appendChild(h('div.status-tiles', {}, [
+        h('div.status-tile', { html: `<span>سند شناسایی‌شده</span><b>${L(docs.length)}</b>` }),
+        h('div.status-tile', { html: `<span>ردیف اقلام</span><b>${L(docs.reduce((a, d) => a + d.items.length, 0))}</b>` }),
+        h('div.status-tile', { html: `<span style="color:var(--danger)">خطاها</span><b style="color:var(--danger)">${L(errors.length)}</b>` }),
+        h('div.status-tile', { html: `<span style="color:var(--warning)">هشدارها</span><b style="color:var(--warning)">${L(warnings.length)}</b>` }),
+      ]));
+      if (docs.length) {
+        previewBox.appendChild(h('div.dt-scroll', { style: 'max-height:240px;margin-top:10px', html: `<table class="dt"><thead><tr>
+          <th class="c">نوع</th><th class="c">تاریخ</th><th class="l">طرف حساب</th><th class="c">اقلام</th><th class="n">برآورد مبلغ</th></tr></thead>
+          <tbody>${docs.map(d => `<tr><td class="c">${E({ sale: 'فروش', purchase: 'خرید', sale_return: 'مرجوعی فروش', purchase_return: 'مرجوعی خرید' }[d.type])}</td>
+          <td class="c num">${L(d.date)}</td><td class="l">${E(repo.partyName(d.partyId))}</td><td class="c num">${L(d.items.length)}</td>
+          <td class="n num">${money(d.items.reduce((a, i) => a + i.qty * i.price, 0), { noSymbol: true })}</td></tr>`).join('')}</tbody></table>` }));
+      }
+      if (errors.length) previewBox.appendChild(h('div', { style: 'margin-top:10px;max-height:140px;overflow:auto', html: errors.slice(0, 30).map(e => `<div class="small" style="color:var(--danger)">ردیف ${L(e.row)}: ${E(e.error)}</div>`).join('') }));
+      if (warnings.length) previewBox.appendChild(h('div', { style: 'margin-top:8px', html: warnings.slice(0, 10).map(w => `<div class="small" style="color:var(--warning)">${E(w)}</div>`).join('') }));
+    }
+
+    typeSel.addEventListener('change', analyze);
+    analyze();
+
+    const confirmSel = h('select.inp', {}, [
+      h('option', { value: 'draft', text: 'ثبت به‌صورت پیش‌نویس (بی‌خطر)' }),
+      h('option', { value: 'confirm', text: 'ثبت و تأیید نهایی (اثر انباری/مالی)' }),
+    ]);
+
+    modal({
+      title: `ورود اسناد از CSV — ${E(file.name)}`, size: 'xl',
+      content: h('div', {}, [
+        h('div.tip-box', { html: `${icon('info', 17)}<div>ستون‌های پشتیبانی‌شده: <code>سند، نوع، تاریخ، کد طرف، کد انبار، کد کالا، شرح کالا، تعداد، فی، تخفیف درصد، مالیات درصد، پرداختی، توضیح</code>.
+          ردیف‌هایی با شماره سند یکسان به یک سند تبدیل می‌شوند. این مرحله <b>پیش‌نمایش (dry-run)</b> است و چیزی ثبت نمی‌کند.</div>`, style: 'margin-bottom:12px' }),
+        h('div.row-flex', {}, [h('div.field', { style: 'flex:1' }, [h('label', { text: 'نوع پیش‌فرض سند' }), typeSel]), h('div.field', { style: 'flex:1' }, [h('label', { text: 'حالت ثبت' }), confirmSel])]),
+        previewBox,
+      ]),
+      footer: [
+        btn('انصراف', { variant: 'ghost', onClick: () => document.querySelector('.modal-backdrop')?.remove() }),
+        btn('ثبت اسناد معتبر', {
+          icon: 'upload', variant: 'primary',
+          onClick: () => {
+            if (!parsed || !parsed.docs.length) { notify.error('سند معتبری برای ثبت وجود ندارد'); return; }
+            const doConfirm = confirmSel.value === 'confirm';
+            if (doConfirm) {
+              if (!window.confirm('اسناد با «تأیید نهایی» ثبت می‌شوند و اثر انباری/مالی فوری دارند. ادامه می‌دهید؟')) return;
+            }
+            const res = io.importDocuments(parsed.docs, { confirm: doConfirm });
+            const okc = res.filter(r => r.ok).length;
+            notify.success(`${L(okc)} سند ثبت شد${res.length - okc ? ` — ${L(res.length - okc)} خطا` : ''}`);
+            res.filter(r => !r.ok).slice(0, 5).forEach(r => notify.error(r.error));
+            document.querySelector('.modal-backdrop')?.remove();
+            render();
+          },
+        }),
+      ],
+    });
   }
 
   /* ================= اتصال به سرور ================= */
@@ -219,11 +291,12 @@ export default async function dataView(params = {}) {
       { name: 'enabled', label: 'فعال‌سازی اتصال به سرور', type: 'switch', onLabel: 'فعال' },
       { name: 'baseUrl', label: 'آدرس پوشه سرور', full: true, placeholder: 'https://example.com/faktoryar/server', hint: 'مسیری که فایل‌های پوشه <code>server/</code> در آن قرار دارند (بدون api.php)' },
       { name: 'apiKey', label: 'کلید API', full: true, hint: 'مقدار <code>API_KEY</code> در فایل <code>server/config.php</code>', placeholder: 'یک کلید طولانی و تصادفی' },
+      { name: 'rememberKey', label: 'ذخیره کلید روی این دستگاه', type: 'switch', onLabel: 'ذخیره شود', hint: 'غیرفعال = کلید فقط در حافظه نشست جاری می‌ماند (امن‌تر)' },
       { name: 'username', label: 'نام کاربری' },
       { name: 'password', label: 'گذرواژه', type: 'password', autocomplete: 'new-password' },
       { name: 'autoSync', label: 'همگام‌سازی خودکار', type: 'switch', onLabel: 'فعال' },
       { name: 'intervalMinutes', label: 'فاصله همگام‌سازی (دقیقه)', type: 'number', localized: false },
-    ], { ...c, password: '', intervalMinutes: toNumber(c.intervalMinutes) || 15 }, { columns: 2 });
+    ], { ...c, password: '', rememberKey: c.rememberKey !== false, intervalMinutes: toNumber(c.intervalMinutes) || 15 }, { columns: 2 });
 
     const logBox = h('div', { style: 'margin-top:12px;max-height:190px;overflow:auto;font-size:.78rem' });
 
@@ -283,9 +356,46 @@ export default async function dataView(params = {}) {
 
     function saveCfg() {
       const v = fb.getValues();
-      setSettings({ server: { ...settings().server, enabled: !!v.enabled, baseUrl: String(v.baseUrl || '').trim().replace(/\/+$/, ''), apiKey: String(v.apiKey || '').trim(), username: v.username, autoSync: !!v.autoSync, intervalMinutes: toNumber(v.intervalMinutes) || 15 } });
+      const remember = v.rememberKey !== false;
+      const key = String(v.apiKey || '').trim();
+      // C-18: در حالت «ذخیره نکن»، کلید فقط در حافظه نشست نگه داشته می‌شود
+      srv.setSessionApiKey(remember ? null : key);
+      setSettings({ server: { ...settings().server, enabled: !!v.enabled, baseUrl: String(v.baseUrl || '').trim().replace(/\/+$/, ''), apiKey: remember ? key : '', rememberKey: remember, username: v.username, autoSync: !!v.autoSync, intervalMinutes: toNumber(v.intervalMinutes) || 15 } });
       if (v.password) setSettings({ server: { password: v.password } });
       log('ویرایش پیکربندی سرور', 'settings', '', v.baseUrl);
+    }
+
+    function showConflicts(conflicts) {
+      setPrefs({ lastConflicts: conflicts });
+      const rows = conflicts.map(cf => ({ ...cf, name: (query.find(cf.entity, cf.id) || {}).name || cf.id }));
+      const m = modal({
+        title: `تعارض همگام‌سازی (${L(conflicts.length)} مورد)`, size: 'lg',
+        content: h('div', {}, [
+          h('div.tip-box', { html: `${icon('alert', 17)}<div>این رکوردها هم‌زمان در این دستگاه و در سرور/دستگاه دیگری تغییر کرده‌اند و سرور نسخه جدیدتر خود را نگه داشته است.
+            برای هر مورد انتخاب کنید کدام نسخه برنده شود.</div>`, style: 'margin-bottom:12px' }),
+          h('div.dt-scroll', { style: 'max-height:46vh', html: `<table class="dt"><thead><tr>
+            <th class="c">موجودیت</th><th class="l">نام/شناسه</th><th class="c">شناسه رکورد</th><th class="c">عملیات</th></tr></thead>
+            <tbody>${rows.map((cf, i) => `<tr>
+              <td class="c"><span class="badge b-muted">${E(cf.entity)}</span></td>
+              <td class="l">${E(cf.name)}</td>
+              <td class="c mono small" dir="ltr">${E(String(cf.id).slice(0, 18))}</td>
+              <td class="c"><button class="btn btn-soft btn-sm" data-cf="${i}" data-mode="server">نسخه سرور</button>
+              <button class="btn btn-outline btn-sm" data-cf="${i}" data-mode="local">نسخه محلی</button></td></tr>`).join('')}</tbody></table>` }),
+        ]),
+        footer: [
+          btn('بستن', { variant: 'ghost', onClick: () => m.close() }),
+          btn('همه از سرور', { icon: 'cloud', variant: 'soft', onClick: async () => { for (const cf of conflicts) await srv.resolveConflict(cf, 'server'); m.close(); notify.success('تعارض‌ها با نسخه سرور حل شد'); await doSync(false); } }),
+          btn('همه از محلی', { icon: 'database', variant: 'outline', onClick: async () => { for (const cf of conflicts) await srv.resolveConflict(cf, 'local'); m.close(); notify.success('نسخه محلی برای ارسال بعدی علامت‌گذاری شد'); await doSync(false); } }),
+        ],
+      });
+      m.body.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-cf]');
+        if (!b) return;
+        const cf = conflicts[+b.dataset.cf];
+        await srv.resolveConflict(cf, b.dataset.mode);
+        b.closest('tr').remove();
+        notify.success('تعارض حل شد');
+      });
     }
 
     async function doSync(full) {
@@ -294,6 +404,7 @@ export default async function dataView(params = {}) {
         const r = await srv.sync({ full });
         push(`✓ همگام‌سازی انجام شد — ${L(r.sent)} رکورد ارسال، ${L(r.applied)} رکورد دریافت شد${r.conflicts && r.conflicts.length ? ` — ${L(r.conflicts.length)} تعارض` : ''}`, 'success');
         notify.success('همگام‌سازی انجام شد');
+        if (r.conflicts && r.conflicts.length) showConflicts(r.conflicts);
         srv.startAutoSync();
       } catch (e) { push('✗ ' + E(e.message), 'danger'); notify.error(e.message); }
       render();
