@@ -151,12 +151,13 @@ export default async function settingsView(params = {}) {
           { name: 'wordsInAmount', label: 'نمایش مبلغ به حروف', type: 'switch', onLabel: 'در فاکتور چاپی نمایش داده شود' },
           { name: 'fiscalYear', label: 'سال مالی جاری', type: 'number', localized: false, hint: 'برای شماره‌گذاری اسناد' },
           { name: 'startMonth', label: 'ماه شروع سال مالی', type: 'number', localized: false },
+          { name: 'lockUntil', label: 'قفل دوره مالی تا تاریخ', type: 'date', full: true, hint: 'تا این تاریخ هیچ ثبت/ویرایش/ابطالی مجاز نیست (برای بستن حساب‌ها). خالی = بدون قفل' },
         ],
-        values: { ...l, faDigits: String(l.faDigits !== false), wordsInAmount: !!l.wordsInAmount, fiscalYear: settings().fiscal.year, startMonth: settings().fiscal.startMonth },
+        values: { ...l, faDigits: String(l.faDigits !== false), wordsInAmount: !!l.wordsInAmount, fiscalYear: settings().fiscal.year, startMonth: settings().fiscal.startMonth, lockUntil: settings().fiscal.lockUntil || '' },
         onSave: (v) => {
           setSettings({
             locale: { ...v, faDigits: v.faDigits === 'true' || v.faDigits === true, wordsInAmount: !!v.wordsInAmount, decimals: toNumber(v.decimals), roundTo: toNumber(v.roundTo) || 1 },
-            fiscal: { year: toNumber(v.fiscalYear) || todayJ().jy, startMonth: toNumber(v.startMonth) || 1 },
+            fiscal: { year: toNumber(v.fiscalYear) || todayJ().jy, startMonth: toNumber(v.startMonth) || 1, lockUntil: v.lockUntil || '' },
           });
           applySettingsToUI();
           log('ویرایش تنظیمات زبان/ارز', 'settings', '', v.currency);
