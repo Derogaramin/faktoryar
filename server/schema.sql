@@ -141,6 +141,37 @@ CREATE TABLE `fk_audit_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='لاگ حسابرسی سمت سرور برای رویدادهای امنیتی مهم';
 
+-- ---------------------------------------------------------------------
+-- ۷) کلیدهای API مستقل برای هر کلاینت (رفع V-11)
+-- ---------------------------------------------------------------------
+-- در نسخه‌های پیشین، همه‌ی کلاینت‌ها از یک API_KEY ثابت استفاده می‌کردند. اگر
+-- یک کلاینت به‌خطر بیفتد، کل سیستم به‌خطر می‌افتاد و راه ساده‌ای برای ابطال
+-- per-client بدون عوض کردن کلید جهانی وجود نداشت.
+--
+-- این جدول کلیدهای مستقل را ذخیره می‌کند. API_KEY جهانی همچنان به‌عنوان
+-- backward-compatible باقی می‌ماند، ولی کلاینت‌های جدید باید با issue_api_key
+-- یک کلید مستقل دریافت کنند.
+DROP TABLE IF EXISTS `fk_api_keys`;
+CREATE TABLE `fk_api_keys` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `key_hash`     CHAR(64)     NOT NULL COMMENT 'SHA-256 کلید به‌صورت hex؛ خود کلید هرگز ذخیره نمی‌شود',
+  `key_prefix`   VARCHAR(12)  NOT NULL COMMENT '۶ نویسه‌ی اول کلید برای شناسایی در لاگ',
+  `label`        VARCHAR(120) NOT NULL COMMENT 'توضیح کاربر: مثلاً «انبار مرکزی تهران»',
+  `device_id`    VARCHAR(64)  DEFAULT NULL COMMENT 'شناسه‌ی دستگاه مرتبط (اختیاری)',
+  `user_id`      INT UNSIGNED DEFAULT NULL COMMENT 'کاربر سازنده',
+  `created_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at`   DATETIME     DEFAULT NULL COMMENT 'NULL = بدون انقضا',
+  `revoked_at`   DATETIME     DEFAULT NULL,
+  `last_used_at` DATETIME     DEFAULT NULL,
+  `last_ip`      VARCHAR(45)  DEFAULT NULL,
+  `use_count`    BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_key_hash` (`key_hash`),
+  KEY `ix_apikeys_user` (`user_id`),
+  KEY `ix_apikeys_prefix` (`key_prefix`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='کلیدهای API مستقل برای هر کلاینت (ابطال per-client)';
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =====================================================================

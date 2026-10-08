@@ -90,6 +90,38 @@ final class Api
                 ]);
                 break;
 
+            // رفع V-11: مدیریت کلیدهای API مستقل per-client
+            case 'issue_api_key':
+                Auth::requireRole(70); // فقط accountant و admin
+                $sess = Auth::currentUser();
+                $label = trim((string)($input['label'] ?? ''));
+                $deviceId = isset($input['deviceId']) ? substr((string)$input['deviceId'], 0, 64) : null;
+                $ttlDays = isset($input['ttlDays']) ? (int)$input['ttlDays'] : null;
+                if ($ttlDays < 1 || $ttlDays > 3650) { $ttlDays = null; }
+                $res = Auth::issueApiKey($label, $sess ? (int)$sess['id'] : null, $deviceId, $ttlDays);
+                if ($sess) {
+                    Auth::audit((string)$sess['username'], 'issue_api_key', (int)$sess['id'], 'api_key', ['label' => $label, 'prefix' => $res['prefix']], true);
+                }
+                self::ok($res);
+                break;
+
+            case 'revoke_api_key':
+                Auth::requireRole(70);
+                $id = (int)($input['id'] ?? 0);
+                if ($id <= 0) { self::fail('شناسه کلید الزامی است', 400); }
+                $ok = Auth::revokeApiKey($id);
+                $sess = Auth::currentUser();
+                if ($sess) {
+                    Auth::audit((string)$sess['username'], 'revoke_api_key', (int)$sess['id'], 'api_key', ['id' => $id], $ok);
+                }
+                self::ok(['revoked' => $ok, 'id' => $id]);
+                break;
+
+            case 'list_api_keys':
+                Auth::requireRole(70);
+                self::ok(['keys' => Auth::listApiKeys()]);
+                break;
+
             case 'stats':
                 self::ok(self::stats());
                 break;

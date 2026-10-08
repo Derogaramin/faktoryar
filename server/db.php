@@ -40,6 +40,7 @@ final class Db
             $st->bindValue($key, is_bool($v) ? ($v ? 1 : 0) : $v, $type);
         }
         $st->execute();
+        self::$lastStmt = $st;
         return $st;
     }
 
@@ -59,4 +60,19 @@ final class Db
         $v = self::run($sql, $params)->fetchColumn();
         return $v === false ? null : $v;
     }
+
+    /** آخرین ID درج‌شده (پشتیبانی از issueApiKey در auth.php). */
+    public static function lastInsertId(): string
+    {
+        return (string)self::pdo()->lastInsertId();
+    }
+
+    /** تعداد ردیف‌های تحت تأثیر آخرین پرس‌وجو (پشتیبانی از revokeApiKey). */
+    public static function rowCount(): int
+    {
+        // آخرین statement ذخیره‌شده را برمی‌گرداند
+        return self::$lastStmt ? self::$lastStmt->rowCount() : 0;
+    }
+
+    private static ?PDOStatement $lastStmt = null;
 }

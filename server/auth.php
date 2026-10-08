@@ -17,9 +17,81 @@ final class Auth
         if ($sent === '') {
             Api::fail('کلید API ارسال نشده است', 401, 'no_api_key');
         }
-        if (!hash_equals(API_KEY, $sent)) {
+        // ۱) بررسی کلید جهانی (backward-compatible با v1.4.1)
+        if (hash_equals(API_KEY, $sent)) {
+            return;
+        }
+        // ۲) رفع V-11: بررسی کلید مستقل per-client در fk_api_keys
+        $hash = hash('sha256', $sent);
+        $row = Db::one(
+            'SELECT id, expires_at, revoked_at FROM fk_api_keys WHERE key_hash = ? LIMIT 1',
+            [$hash]
+        );
+        if (!$row) {
             Api::fail('کلید API نامعتبر است', 401, 'bad_api_key');
         }
+        if ($row['revoked_at'] !== null) {
+            Api::fail('کلید API ابطال شده است', 401, 'revoked_api_key');
+        }
+        if ($row['expires_at'] !== null && strtotime((string)$row['expires_at']) < time()) {
+            Api::fail('کلید API منقضی شده است', 401, 'expired_api_key');
+        }
+        // به‌روزرسانی آمار استفاده (best-effort، بدون توقف در صورت خطا)
+        try {
+            $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+            Db::run(
+                'UPDATE fk_api_keys SET last_used_at = NOW(), last_ip = ?, use_count = use_count + 1 WHERE id = ?',
+                [$ip, $row['id']]
+            );
+        } catch (Throwable $e) { /* best-effort */ }
+    }
+
+    /**
+     * رفع V-11: صدور کلید API مستقل برای یک کلاینت.
+     * کلید به‌صورت plaintext یک‌بار به کاربر نشان داده می‌شود و سپس فقط هش آن
+     * ذخیره می‌شود. فرمت کلید: fk_live_<48 hex> (طول کل: ۵۶ نویسه).
+     *
+     * @return array{key: string, id: int, label: string, createdAt: string}
+     */
+    public static function issueApiKey(string $label, ?int $userId = null, ?string $deviceId = null, ?int $ttlDays = null): array
+    {
+        $label = trim($label);
+        if ($label === '') {
+            Api::fail('برچسب کلید الزامی است', 400);
+        }
+        $plain = 'fk_live_' . bin2hex(random_bytes(24));
+        $hash = hash('sha256', $plain);
+        $prefix = substr($plain, 0, 12);
+        $expires = $ttlDays ? date('Y-m-d H:i:s', time() + $ttlDays * 86400) : null;
+        Db::run(
+            'INSERT INTO fk_api_keys (key_hash, key_prefix, label, device_id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
+            [$hash, $prefix, $label, $deviceId, $userId, $expires]
+        );
+        $id = (int)Db::lastInsertId();
+        return [
+            'key' => $plain,
+            'id' => $id,
+            'label' => $label,
+            'prefix' => $prefix,
+            'expiresAt' => $expires,
+            'createdAt' => date('c'),
+            'note' => 'این کلید فقط یک‌بار نشان داده می‌شود. آن را در جای امن ذخیره کنید.',
+        ];
+    }
+
+    /** ابطال یک کلید API مستقل (رفع V-11). */
+    public static function revokeApiKey(int $id): bool
+    {
+        Db::run('UPDATE fk_api_keys SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL', [$id]);
+        return Db::rowCount() > 0;
+    }
+
+    /** فهرست کلیدهای API (بدون خود کلیدها — فقط prefix و metadata). */
+    public static function listApiKeys(): array
+    {
+        return Db::all(
+            'SELECT id, key_prefix, label, device_id, user_id, created_at, expires_at, revoked_at, last_used_at, last_ip, use_count FROM fk_api_keys ORDER BY created_at DESC LIMIT 200'
+        );
     }
 
     /**
