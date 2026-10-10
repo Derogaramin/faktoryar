@@ -117,6 +117,7 @@ const VIEWS = [
   ['cheques', () => import('../assets/js/views/cheques.js'), 'default', {}],
   ['ledger', () => import('../assets/js/views/ledger.js'), 'default', {}],
   ['mouodian', () => import('../assets/js/views/mouodian.js'), 'default', {}],
+  ['assets', () => import('../assets/js/views/assets.js'), 'default', {}],
   ['guide', () => import('../assets/js/views/guide.js'), 'default', {}],
   ['about', () => import('../assets/js/views/about.js'), 'aboutView', {}],
   ['notFound', () => import('../assets/js/views/about.js'), 'default', {}],
@@ -267,6 +268,7 @@ if (PREVIEW) {
     ['cheques', () => import('../assets/js/views/cheques.js'), 'default', {}],
     ['ledger', () => import('../assets/js/views/ledger.js'), 'default', {}],
     ['mouodian', () => import('../assets/js/views/mouodian.js'), 'default', {}],
+    ['assets', () => import('../assets/js/views/assets.js'), 'default', {}],
   ];
   for (const [name, loader, fn, params] of shots) {
     try {
