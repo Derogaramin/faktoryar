@@ -20,6 +20,9 @@ import * as io from '../assets/js/services/io.js';
 import * as cheques from '../assets/js/domain/cheques.js';
 import * as GL from '../assets/js/reports/ledger.js';
 import * as MO from '../assets/js/services/mouodian.js';
+import * as assets from '../assets/js/domain/assets.js';
+import { sha256, hashPin, verifyPin } from '../assets/js/utils/sha256.js';
+import * as period from '../assets/js/domain/period.js';
 import * as barcode from '../assets/js/utils/barcode.js';
 import * as auth from '../assets/js/ui/auth.js';
 
@@ -732,6 +735,117 @@ export async function runAll(onProgress) {
     MO.removeOutbox(res.record.id);
     eq('حذف از صف', db.query.find('outbox', res.record.id), null);
     MO.setConfig({ enabled: false, apiKey: '', endpoint: 'https://api.tax.gov.ir' });
+  }
+
+  /* ============ ۱۸. دارایی ثابت و استهلاک ============ */
+  section('دارایی ثابت و استهلاک (C-21)');
+  onProgress && onProgress(group);
+  {
+    const list = assets.listAssets();
+    ok('دارایی‌های نمونه بارگذاری شده', list.length >= 3);
+    const a = list.find(x => x.code === 'FA-001');
+    eq('استهلاک ماهانه خط مستقیم', a.monthly, Math.round((980000000 - 180000000) / 60));
+    eq('ارزش دفتری = بها − انباشته', a.book, a.cost - a.accumulated);
+    ok('انباشته ≤ بها − اسقاط', a.accumulated <= a.cost - a.salvage + 1);
+    // سقف استهلاک
+    const capped = assets.addAsset({ code: 'FA-T1', name: 'دارایی آزمون', purchaseDate: '1400/01/01', cost: 12000000, salvage: 2000000, lifeMonths: 10 });
+    eq('استهلاک پس از پایان عمر مفید سقف می‌شود', assets.accumulated(capped), 10000000);
+    eq('ارزش دفتری پس از استهلاک کامل = اسقاط', assets.bookValue(capped), 2000000);
+    eq('برنامه استهلاک به تعداد ماه‌های عمر', assets.schedule(capped).length, 10);
+    // دوره جاری
+    const mr = J.monthRange(new Date());
+    const dep = assets.depForPeriod(mr.from, mr.to);
+    ok('استهلاک دوره جاری مثبت است', dep.total > 0);
+    const yr2 = J.yearRange(new Date());
+    const tbBefore = GL.trialBalance({ from: yr2.from, to: yr2.to });
+    const posted = assets.postDepreciation(mr.from, mr.to);
+    eq('سند استهلاک متوازن ثبت شد', posted.record.lines.length, 2);
+    let dup = '';
+    try { assets.postDepreciation(mr.from, mr.to); } catch (e) { dup = e.message; }
+    ok('ثبت دوباره همان دوره رد می‌شود', dup.includes('پیش‌تر ثبت شده'));
+    const tbAfter = GL.trialBalance({ from: yr2.from, to: yr2.to });
+    ok('تراز آزمایی پس از استهلاک متوازن', tbAfter.totals.balanced);
+    const gl6150 = GL.generalLedger('6150', { from: yr2.from, to: yr2.to });
+    eq('حساب ۶۱۵۰ = استهلاک دوره', gl6150.ending, posted.total);
+    const bs2 = GL.balanceSheet({ asOf: J.jFormat(new Date()), from: yr2.from });
+    ok('ترازنامه پس از استهلاک متوازن', bs2.balanced);
+    assets.removeAsset(capped.id);
+  }
+
+  /* ============ ۱۹. قفل دوره مالی ============ */
+  section('قفل دوره مالی (C-20)');
+  onProgress && onProgress(group);
+  {
+    const today = J.jFormat(new Date());
+    const lockDate = J.addDays(today, -40);
+    const oldDate = J.addDays(today, -60);
+    const newDate = J.addDays(today, -5);
+    db.setSettings({ fiscal: { lockUntil: lockDate } });
+    ok('تشخیص تاریخ قفل‌شده', period.isLocked(oldDate) === true && period.isLocked(lockDate) === true);
+    ok('تاریخ جدید قفل نیست', period.isLocked(newDate) === false);
+    let e1 = '';
+    try {
+      docs.saveDoc('sale', { date: oldDate, partyId: db.repo.parties('customer')[0].id, warehouseId: db.repo.warehouses()[0].id, items: [{ productId: db.repo.products()[0].id, qty: 1, price: 1000 }] });
+    } catch (e) { e1 = e.message; }
+    ok('ثبت سند در دوره قفل رد می‌شود', e1.includes('قفل'), e1);
+    let e2 = '';
+    try { fin.addFinance({ type: 'expense', date: oldDate, amount: 1000, category: 'admin' }); } catch (e) { e2 = e.message; }
+    ok('ثبت تراکنش مالی در دوره قفل رد می‌شود', e2.includes('قفل'), e2);
+    let okNew = true;
+    try {
+      fin.addFinance({ type: 'expense', date: newDate, amount: 1000, category: 'admin' });
+    } catch (e) { okNew = false; }
+    ok('ثبت در دوره باز مجاز است', okNew);
+    db.setSettings({ fiscal: { lockUntil: '' } });
+    ok('با حذف قفل، عملیات مجاز می‌شود', period.isLocked(oldDate) === false);
+  }
+
+  /* ============ ۲۰. SHA-256 و هش PIN ============ */
+  section('SHA-256 و هش PIN (C-17)');
+  {
+    eq('بردار آزمون abc', sha256('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    eq('بردار آزمون رشته خالی', sha256(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    eq('بردار آزمون فارسی', sha256('فاکتوریار').length, 64);
+    const h = hashPin('1234', 'u1');
+    ok('verifyPin درست', verifyPin('1234', 'u1', h));
+    ok('verifyPin غلط رد می‌شود', !verifyPin('1235', 'u1', h));
+    ok('نمک متفاوت → هش متفاوت', hashPin('1234', 'u2') !== h);
+    // مهاجرت: کاربر با pin متن روشن باید به pinHash تبدیل شود
+    db.cmd.add('users', { id: 'u_legacy', username: 'legacy', name: 'کاربر قدیمی', role: 'viewer', pin: '9999', active: true }, { silent: true });
+    const migrated = storeMod.migrate(JSON.parse(JSON.stringify(db.getDB())));
+    ok('مهاجرت PIN به هش', !!migrated.users.u_legacy.pinHash && migrated.users.u_legacy.pin === undefined);
+    ok('هش مهاجرت‌شده تأیید می‌شود', verifyPin('9999', 'u_legacy', migrated.users.u_legacy.pinHash));
+    db.cmd.remove('users', 'u_legacy', { silent: true });
+  }
+
+  /* ============ ۲۱. ورود اسناد از CSV ============ */
+  section('ورود اسناد از CSV با پیش‌نمایش (C-19)');
+  {
+    const party = db.repo.parties('customer')[0];
+    const p1 = db.repo.products().find(x => x.type !== 'service');
+    const p2 = db.repo.products().find(x => x.type !== 'service' && x.id !== p1.id);
+    const today = J.jFormat(new Date());
+    const csv = '\ufeffسند,نوع,تاریخ,کد طرف,کد کالا,تعداد,فی,تخفیف درصد\n' +
+      `A1,فروش,${today},${party.code},${p1.code},2,100000,5\n` +
+      `A1,فروش,${today},${party.code},${p2.code},1,50000,0\n` +
+      `A2,فروش,${today},${party.code},${p1.code},3,100000,0\n`;
+    const parsed = io.parseDocumentsCSV(csv, { defaultType: 'sale' });
+    eq('دو سند شناسایی شد', parsed.docs.length, 2);
+    eq('بدون خطا', parsed.errors.length, 0);
+    eq('سند اول دو ردیف دارد', parsed.docs[0].items.length, 2);
+    const before = db.countAll().documents;
+    const res = io.importDocuments(parsed.docs, { confirm: true });
+    eq('هر دو سند ثبت شد', res.filter(r => r.ok).length, 2);
+    eq('تعداد اسناد افزایش یافت', db.countAll().documents, before + 2);
+    ok('سند ثبت‌شده تأییدشده است', db.query.all('documents').some(d => d.docNumber === res[0].docNumber && d.status === 'confirmed'));
+    // حالت خطا
+    const badCsv = '\ufeffسند,تاریخ,کد طرف,کد کالا,تعداد,فی\n' +
+      `B1,${today},${party.code},NO-SUCH-CODE,1,1000\n`;
+    const badParsed = io.parseDocumentsCSV(badCsv);
+    ok('کالای ناشناخته خطا می‌گیرد', badParsed.errors.length >= 1 && badParsed.docs.length === 0);
+    const badParty = '\ufeffسند,تاریخ,کد طرف,کد کالا,تعداد,فی\n' + `B2,${today},NO-PARTY,${p1.code},1,1000\n`;
+    const bp = io.parseDocumentsCSV(badParty);
+    ok('طرف حساب ناشناخته خطا می‌گیرد', bp.errors.some(e => e.error.includes('طرف حساب')));
   }
 
   onProgress && onProgress('done');
