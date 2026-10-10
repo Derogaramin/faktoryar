@@ -6,6 +6,7 @@ import { query, cmd, settings, setSettings, log } from '../data/db.js';
 import { pageHeader, card, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, L, tabs } from '../ui/components.js';
 import { USER_ROLES, PERMISSIONS } from '../data/defaults.js';
 import { uid } from '../utils/helpers.js';
+import { hashPin, verifyPin } from '../utils/sha256.js';
 import { refreshTopbar } from '../ui/layout.js';
 import { navigate } from '../router.js';
 
@@ -52,7 +53,7 @@ export default async function usersView(params = {}) {
         { key: 'role', label: 'نقش', align: 'center', width: '150px', value: r => `<span class="badge b-${r.role === 'admin' ? 'danger' : r.role === 'accountant' ? 'primary' : 'info'}">${E(USER_ROLES[r.role]?.label || r.role)}</span>` },
         { key: 'level', label: 'سطح دسترسی', align: 'center', width: '110px', value: r => L(USER_ROLES[r.role]?.level || 0) },
         { key: 'phone', label: 'تماس', align: 'center', width: '140px', value: r => r.phone ? `<span class="num small" dir="ltr">${L(E(r.phone))}</span>` : '—' },
-        { key: 'pin', label: 'رمز عبور/PIN', align: 'center', width: '110px', value: r => r.pin ? '<span class="badge b-muted">تنظیم شده</span>' : '<span class="mut">—</span>' },
+        { key: 'pin', label: 'رمز عبور/PIN', align: 'center', width: '110px', value: r => r.pinHash ? '<span class="badge b-muted">هش‌شده ✓</span>' : '<span class="mut">—</span>' },
         { key: 'active', label: 'وضعیت', align: 'center', width: '100px', value: r => r.active === false ? badge('غیرفعال', 'muted') : badge('فعال', 'success') },
         { key: 'current', label: 'نشست', align: 'center', width: '104px', value: r => st.security.activeUserId === r.id ? badge('کاربر جاری', 'primary') : '—' },
         { key: 'lastLogin', label: 'آخرین ورود', align: 'center', width: '150px', value: r => r.lastLogin ? `<span class="num small">${L(r.lastLogin)}</span>` : '—' },
@@ -143,7 +144,7 @@ export default async function usersView(params = {}) {
       { name: 'name', label: 'نام و نام خانوادگی', required: true },
       { name: 'username', label: 'نام کاربری', required: true, validate: v => /^[a-zA-Z0-9_.-]{3,32}$/.test(String(v || '')) ? '' : 'نام کاربری باید ۳ تا ۳۲ نویسه لاتین/عدد باشد' },
       { name: 'role', label: 'نقش', type: 'select', required: true, options: Object.entries(USER_ROLES).map(([id, m]) => ({ id, label: `${m.label} (سطح ${m.level})` })), valueKey: 'id', labelKey: 'label' },
-      { name: 'pin', label: 'رمز عبور / PIN', hint: 'برای ورود از این کاربر؛ خالی = بدون رمز', autocomplete: 'new-password' },
+      { name: 'pin', label: 'رمز عبور / PIN جدید', hint: 'به‌صورت هش نمک‌دار ذخیره می‌شود؛ خالی = بدون تغییر', autocomplete: 'new-password' },
       { name: 'phone', label: 'تلفن تماس' },
       { name: 'email', label: 'ایمیل' },
       { name: 'active', label: 'وضعیت', type: 'switch', onLabel: 'فعال' },
@@ -166,8 +167,18 @@ export default async function usersView(params = {}) {
             const v = fb.getValues();
             const dup = query.first('users', u => u.username === v.username && u.id !== (r.id || ''));
             if (dup) { notify.error('نام کاربری تکراری است'); return; }
-            if (isNew) { cmd.add('users', { ...v, id: uid('u_') }); log('افزودن کاربر', 'users', v.username, v.name); notify.success('کاربر افزوده شد'); }
-            else { cmd.update('users', r.id, v); log('ویرایش کاربر', 'users', r.id, v.name); notify.success('ذخیره شد'); }
+            const pinPlain = v.pin;
+            delete v.pin;
+            if (pinPlain) v.pinHash = hashPin(String(pinPlain), v.id || 'pending');
+            if (isNew) {
+              const id = uid('u_');
+              if (pinPlain) v.pinHash = hashPin(String(pinPlain), id);
+              cmd.add('users', { ...v, id }); log('افزودن کاربر', 'users', v.username, v.name); notify.success('کاربر افزوده شد');
+            } else {
+              if (!pinPlain) delete v.pinHash;   // خالی = بدون تغییر
+              else v.pinHash = hashPin(String(pinPlain), r.id);
+              cmd.update('users', r.id, v); log('ویرایش کاربر', 'users', r.id, v.name); notify.success('ذخیره شد');
+            }
             m.close(); render();
           },
         }),
@@ -186,7 +197,7 @@ export default async function usersView(params = {}) {
           btn('ورود', { variant: 'primary', icon: 'lock', onClick: check }),
         ],
       });
-      function check() { const ok = inp.value === user.pin; m.close(); resolve(ok); }
+      function check() { const ok = verifyPin(inp.value, user.id, user.pinHash); m.close(); resolve(ok); }
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
       setTimeout(() => inp.focus(), 80);
     });
