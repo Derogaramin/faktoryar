@@ -75,6 +75,10 @@ final class Api
                 self::ok(self::delete($input));
                 break;
 
+            case 'get':
+                self::ok(self::getRecord($input));
+                break;
+
             case 'sync':
                 Auth::requireRole(40);
                 self::ok(self::sync($input));
@@ -98,6 +102,32 @@ final class Api
             default:
                 self::fail('عملیات ناشناخته: ' . $action, 400);
         }
+    }
+
+    /* ================ دریافت یک رکورد (برای حل تعارض) ================ */
+    private static function getRecord(array $in): array
+    {
+        $entity = self::str($_GET['entity'] ?? ($in['entity'] ?? ''), 32);
+        if (!in_array($entity, ALLOWED_ENTITIES, true)) {
+            self::fail('موجودیت نامعتبر', 400);
+        }
+        $id = self::str($_GET['id'] ?? ($in['id'] ?? ''), 64);
+        if ($id === '') {
+            self::fail('شناسه رکورد الزامی است', 400);
+        }
+        $row = Db::one('SELECT payload, deleted, updated_at, device_id FROM fk_records WHERE entity = ? AND ext_id = ? LIMIT 1', [$entity, $id]);
+        if (!$row) {
+            self::fail('رکورد یافت نشد', 404);
+        }
+        $data = json_decode((string)$row['payload'], true);
+        return [
+            'entity' => $entity,
+            'id' => $id,
+            'data' => is_array($data) ? $data : null,
+            'deleted' => (int)$row['deleted'] === 1,
+            'updatedAt' => $row['updated_at'],
+            'deviceId' => $row['device_id'],
+        ];
     }
 
     /* ================ همگام‌سازی ================ */
