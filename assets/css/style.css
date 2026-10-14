@@ -1092,3 +1092,6 @@ table.items tfoot td { background: var(--table-head); font-weight: 700; padding:
   display: grid; place-items: center; padding: 0 4px; box-shadow: 0 0 0 2px var(--card);
 }
 .bell-badge.danger { background: var(--danger); animation: blink 1.6s infinite; }
+
+.dp-input.invalid-date { border-color: var(--danger) !important; box-shadow: 0 0 0 3px var(--danger-soft) !important; }
+.trend.flat { color: var(--muted); }
