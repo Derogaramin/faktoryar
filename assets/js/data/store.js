@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from './defaults.js';
 import { clone, sizeOf, humanSize } from '../utils/helpers.js';
 import { hashPin } from '../utils/sha256.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const STORAGE_KEY = 'faktoryar_db_v1';
 export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
