@@ -93,11 +93,18 @@ export const WEEK_DAYS_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 /** امروز به شمسی */
 export function todayJ() { return toJalali(new Date()); }
 
+/** محدوده سال میلادی پشتیبانی‌شده (معادل ۱۰۰۰ تا ۳۱۰۰ شمسی، با حاشیه امن) */
+const GY_MIN = 1000, GY_MAX = 3000;
+
 export function toJalali(date) {
   if (!date) return null;
   const d = (date instanceof Date) ? date : new Date(date);
   if (isNaN(d.getTime())) return null;
-  return d2j(g2d(d.getFullYear(), d.getMonth() + 1, d.getDate()));
+  const gy = d.getFullYear();
+  if (gy < GY_MIN || gy > GY_MAX) return null;   // جلوگیری از سال‌های خارج از دامنه جلالی
+  try {
+    return d2j(g2d(gy, d.getMonth() + 1, d.getDate()));
+  } catch { return null; }
 }
 
 export function toGregorian(jy, jm, jd) {
@@ -136,16 +143,38 @@ export function jNow(withTime = true) {
   return `${j.jy}/${pad(j.jm)}/${pad(j.jd)}` + (withTime ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` : '');
 }
 
-/** '1404-07-16' یا '1404/07/16' → آبجکت شمسی */
+/**
+ * '1404-07-16' یا '1404/07/16' → آبجکت شمسی
+ * خروجی برای رشته‌های نامعتبر/خارج از دامنه همیشه null است (هرگز throw نمی‌کند).
+ */
 export function parseJalali(str) {
   if (!str) return null;
-  if (typeof str === 'object' && str.jy) return str;
-  const m = String(str).trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
-  if (!m) {
-    const d = new Date(str);
+  if (typeof str === 'object' && str.jy) return isValidJDate(str.jy, str.jm, str.jd) ? str : null;
+  const t = String(str).trim();
+  const m = t.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
+  if (m) {
+    const jy = +m[1], jm = +m[2], jd = +m[3];
+    return isValidJDate(jy, jm, jd) ? { jy, jm, jd } : null;
+  }
+  // fallback میلادی: فقط ایزو یا قالب‌های امن
+  const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const gy = +iso[1];
+    if (gy < GY_MIN || gy > GY_MAX) return null;
+    const d = new Date(t);
     return isNaN(d.getTime()) ? null : toJalali(d);
   }
-  return { jy: +m[1], jm: +m[2], jd: +m[3] };
+  return null;
+}
+
+/** اعتبارسنجی اجزای تاریخ شمسی */
+export function isValidJDate(jy, jm, jd) {
+  jy = +jy; jm = +jm; jd = +jd;
+  if (!Number.isFinite(jy) || !Number.isFinite(jm) || !Number.isFinite(jd)) return false;
+  if (jy < 1000 || jy > 3100) return false;
+  if (jm < 1 || jm > 12) return false;
+  if (jd < 1) return false;
+  try { return jd <= jMonthLength(jy, jm); } catch { return false; }
 }
 
 /** آبجکت شمسی → Date محلی (برای مقایسه و مرتب‌سازی) */
