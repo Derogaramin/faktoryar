@@ -237,9 +237,10 @@ export const ROUTE_PERMISSIONS = {
 
   finance: 'finance', expenses: 'finance', accounts: 'finance',
 
-  'report-pnl': 'reports', 'report-sales': 'reports', 'report-purchases': 'reports',
-  'report-inventory': 'reports', 'report-accounts': 'reports', 'report-products': 'reports',
+  'report-pnl': 'reports', 'report-sales': 'reports:sales', 'report-purchases': 'reports',
+  'report-inventory': 'reports:inventory', 'report-accounts': 'reports', 'report-products': 'reports',
   'report-vat': 'reports', 'report-cash': 'reports', 'report-production': 'reports',
+  'report-compare': 'reports',
 
   products: 'products', categories: 'products', parties: 'parties',
 
