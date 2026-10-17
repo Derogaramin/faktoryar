@@ -72,6 +72,7 @@ export const NAV = [
       { key: 'report-vat', label: 'گزارش مالیات', icon: 'percent' },
       { key: 'report-cash', label: 'گردش نقدی', icon: 'cash' },
       { key: 'report-production', label: 'گزارش تولید', icon: 'factory' },
+      { key: 'report-compare', label: 'مقایسه دوره‌ها', icon: 'chart' },
     ],
   },
   {
