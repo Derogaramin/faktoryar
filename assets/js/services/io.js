@@ -9,6 +9,7 @@ import { downloadJSON, downloadCSV, downloadXML, stamp, pickFile, readJSONFile }
 import { toNumber } from '../utils/numbers.js';
 import { uid } from '../utils/helpers.js';
 import { saveDoc } from '../domain/documents.js';
+import { addCheque } from '../domain/cheques.js';
 
 /* ---------------- تعریف ساختار خروجی‌ها ---------------- */
 
@@ -485,3 +486,115 @@ export function exportInvoiceTaxXML(doc, { dateGregorian = '' } = {}) {
 /* ---------------- ابزار عمومی ---------------- */
 
 export { listInternalBackups, restoreInternalBackup, storageInfo, toCSV, toXML, parseXML, parseCSV, csvToObjects, autoColumns, flattenRows, exportAll, importAll };
+
+/* =================== ورود چک از CSV =================== */
+
+const CHEQUE_CSV_HEADERS = {
+  chequeNo: ['شماره چک', 'شماره', 'cheque_no', 'chequeno', 'no'],
+  sayadId: ['شناسه صیاد', 'صیاد', 'sayad', 'sayadid', 'sayad_id'],
+  kind: ['نوع', 'نوع چک', 'kind', 'direction'],
+  partyCode: ['کد طرف', 'کد طرف حساب', 'کد مشتری', 'طرف', 'party_code', 'partycode'],
+  amount: ['مبلغ', 'amount', 'مبلغ (ریال)'],
+  issueDate: ['تاریخ صدور', 'صدور', 'issue_date', 'issuedate'],
+  dueDate: ['سررسید', 'تاریخ سررسید', 'due_date', 'duedate', 'موعد'],
+  bank: ['بانک', 'bank'],
+  branch: ['شعبه', 'branch'],
+  note: ['توضیح', 'یادداشت', 'شرح', 'note', 'memo'],
+};
+
+function findChequeCol(headers, key) {
+  for (const c of CHEQUE_CSV_HEADERS[key] || [key]) {
+    const hit = headers.find(hh => String(hh).trim().toLowerCase() === c.toLowerCase());
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function normalizeChequeKind(v) {
+  const t = String(v || '').trim().toLowerCase();
+  if (/پرداخت|payable|payment|^out$/.test(t)) return 'payable';
+  if (/دریافت|receivable|receive|^in$/.test(t)) return 'receivable';
+  return '';
+}
+
+function csvLine(cells) {
+  return cells.map(c => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : String(c)).join(',');
+}
+
+/**
+ * تجزیه CSV چک‌ها (dry-run؛ بدون ثبت).
+ * ستون‌های لازم: شماره چک، نوع (دریافتی/پرداختی)، کد طرف، مبلغ، سررسید
+ * @returns {{rows:Array, errors:Array<{row:number,error:string}>}}
+ */
+export function parseChequesCSV(text) {
+  const rows = csvToObjects(text);
+  if (!rows.length) return { rows: [], errors: [{ row: 0, error: 'فایل خالی است' }] };
+  const headers = Object.keys(rows[0]);
+  const col = {};
+  for (const k of Object.keys(CHEQUE_CSV_HEADERS)) col[k] = findChequeCol(headers, k);
+  if (!col.chequeNo) return { rows: [], errors: [{ row: 0, error: 'ستون «شماره چک» یافت نشد' }] };
+  if (!col.amount) return { rows: [], errors: [{ row: 0, error: 'ستون «مبلغ» یافت نشد' }] };
+  if (!col.dueDate) return { rows: [], errors: [{ row: 0, error: 'ستون «سررسید» یافت نشد' }] };
+
+  const errors = [];
+  const out = [];
+  rows.forEach((r, idx) => {
+    const rowNo = idx + 2;
+    const vals = {};
+    for (const k of Object.keys(col)) vals[k] = col[k] ? normalizeValue(r[col[k]] || '') : '';
+    if (!Object.values(vals).some(v => String(v).trim())) return; // ردیف خالی
+    const chequeNo = String(vals.chequeNo || '').trim();
+    const kind = normalizeChequeKind(vals.kind);
+    const amount = toNumber(vals.amount);
+    const issueDate = normalizeJDate(vals.issueDate);
+    const dueDate = normalizeJDate(vals.dueDate);
+    const partyCode = String(col.partyCode ? normalizeValue(r[col.partyCode] || '') : '').trim();
+    const party = partyCode
+      ? (query.first('parties', p => String(p.code || '').toLowerCase() === partyCode.toLowerCase())
+         || query.first('parties', p => p.name === partyCode))
+      : null;
+
+    let bad = false;
+    if (!chequeNo) { errors.push({ row: rowNo, error: 'شماره چک خالی است' }); bad = true; }
+    if (!kind) { errors.push({ row: rowNo, error: 'نوع نامعتبر (انتظار: «دریافتی» یا «پرداختی»)' }); bad = true; }
+    if (!(amount > 0)) { errors.push({ row: rowNo, error: 'مبلغ نامعتبر است' }); bad = true; }
+    if (!dueDate) { errors.push({ row: rowNo, error: 'سررسید نامعتبر یا خالی است' }); bad = true; }
+    if (issueDate && dueDate && dueDate < issueDate) { errors.push({ row: rowNo, error: 'سررسید پیش از تاریخ صدور است' }); bad = true; }
+    if (!party) { errors.push({ row: rowNo, error: `طرف حساب «${partyCode || '—'}» یافت نشد` }); bad = true; }
+    if (bad) return;
+    out.push({
+      kind, partyId: party.id, partyCode, partyName: party.name,
+      chequeNo, sayadId: String(vals.sayadId || '').trim(), amount,
+      issueDate: issueDate || dueDate, dueDate,
+      bank: String(vals.bank || '').trim(), branch: String(vals.branch || '').trim(),
+      note: String(vals.note || '').trim() || 'ورود از CSV',
+    });
+  });
+  return { rows: out, errors };
+}
+
+/** ثبت چک‌های تجزیه‌شده — با وضعیت «در صندوق» (بدون اثر مالی تا پاس‌شدن) */
+export function importCheques(parsedRows) {
+  const results = [];
+  for (const r of parsedRows) {
+    try {
+      const rec = addCheque({
+        kind: r.kind, partyId: r.partyId, chequeNo: r.chequeNo, sayadId: r.sayadId,
+        amount: r.amount, issueDate: r.issueDate, dueDate: r.dueDate,
+        bank: r.bank, branch: r.branch, note: r.note, status: 'safe',
+      });
+      results.push({ ok: true, docNumber: rec.docNumber });
+    } catch (e) {
+      results.push({ ok: false, chequeNo: r.chequeNo, error: e.message });
+    }
+  }
+  return results;
+}
+
+/** الگوی نمونه CSV چک‌ها (با BOM برای سازگاری اکسل) */
+export function chequesCsvTemplate() {
+  const head = ['شماره چک', 'شناسه صیاد', 'نوع', 'کد طرف', 'مبلغ', 'تاریخ صدور', 'سررسید', 'بانک', 'شعبه', 'توضیح'];
+  const party = query.all('parties')[0];
+  const sample = ['458812', '140533175520001', 'دریافتی', party ? party.code : 'C-1001', '850000000', '1405/07/01', '1405/09/15', 'ملت', 'شعبه بازار', 'بابت فاکتور فروش'];
+  return '\uFEFF' + [csvLine(head), csvLine(sample)].join('\n');
+}
