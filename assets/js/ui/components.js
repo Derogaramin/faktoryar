@@ -373,7 +373,13 @@ export function datePicker({ name = 'date', value = '', min = '', max = '', plac
   let pop = null;
 
   function commit(v, fire = true) {
-    const nv = v || '';
+    let nv = v || '';
+    // گارد: مقدار نامعتبر/خارج از دامنه هرگز وارد چرخه نشود (جلوگیری از کرش)
+    if (nv && !parseJalali(nv)) {
+      input.classList.add('invalid-date');
+      return;
+    }
+    input.classList.remove('invalid-date');
     const changed = wrap.dataset.dateValue !== nv;
     wrap.dataset.dateValue = nv;
     input.value = nv;
@@ -383,9 +389,13 @@ export function datePicker({ name = 'date', value = '', min = '', max = '', plac
   }
 
   function parseInput() {
-    const p = parseJalali(input.value);
+    const raw = String(input.value || '').trim();
+    if (!raw) { commit(''); return true; }
+    const p = parseJalali(raw);
     if (p) { commit(`${p.jy}/${pad(p.jm)}/${pad(p.jd)}`); return true; }
-    if (!input.value.trim()) { commit(''); return true; }
+    // نامعتبر: مقدار قبلی حفظ و فقط علامت‌گذاری می‌شود
+    input.classList.add('invalid-date');
+    input.title = 'تاریخ نامعتبر است؛ قالب مورد قبول: ۱۴۰۵/۰۷/۱۶';
     return false;
   }
   input.addEventListener('change', parseInput);
