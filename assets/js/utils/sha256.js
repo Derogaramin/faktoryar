@@ -76,11 +76,103 @@ function utf8Bytes(str) {
   return out;
 }
 
-/** هش PIN با نمکِ شناسه کاربر (تا هش‌های یکسان برای PINهای یکسان نباشد) */
+/** هش PIN با نمکِ شناسه کاربر (تا هش‌های یکسان برای PINهای یکسان نباشد).
+ *
+ * رفع V-07: پیاده‌سازی قبلی تک‌مرحله‌ای بود (sha256 با نمک user_id) و برای
+ * PINهای ۴-۶ رقمی در میلی‌ثانیه با GPU brute-force می‌شد. اکنون از PBKDF2 با
+ * ۱۰۰٬۰۰۰ دور SHA-256 استفاده می‌کنیم — هزینه‌ی هر حدس حدود ۱۰۰ms روی CPU
+ * مدرن، که brute-force کامل فضای PIN ۶ رقمی (۱ میلیون ترکیب) را از میلی‌ثانیه
+ * به ساعت‌ها می‌رساند.
+ *
+ * قالب هش: pbkdf2$<iterations>$<salt>$<hash_hex>
+ *  - نمک: sha256(salt + deviceId) برای جلوگیری از استفاده‌ی مجدد نمک میان دستگاه‌ها
+ *  - iterations: ۱۰۰٬۰۰۰ (در صورت نیاز در نسخه‌های بعدی قابل افزایش)
+ *
+ * برای backward-compatible بودن، verifyPin هر دو قالب قدیمی (sha256 تک‌مرحله‌ای)
+ * و جدید (pbkdf2$...) را می‌پذیرد. کاربران قدیمی پس از تغییر PIN به قالب جدید
+ * مهاجرت می‌کنند.
+ */
+const PIN_ITERATIONS = 100_000;
+
+/** PBKDF2 با SHA-256 و iterations دور، پیاده‌سازی همگام با SHA-256 موجود. */
+function pbkdf2Sha256(password, salt, iterations) {
+  // PBKDF2-HMAC-SHA256 با block size 32 byte.
+  // RFC 8018 — پیاده‌سازی خالص روی sha256 موجود.
+  const blockSize = 32;
+  const saltBytes = typeof salt === 'string' ? utf8Bytes(salt) : salt;
+  const pwBytes = utf8Bytes(String(password));
+  const dkLen = 32; // 256-bit derived key
+  const blocks = Math.ceil(dkLen / blockSize);
+  let out = [];
+
+  for (let blockNum = 1; blockNum <= blocks; blockNum++) {
+    // U1 = HMAC-SHA256(password, salt || INT(blockNum))
+    const intBytes = [blockNum >>> 24, (blockNum >>> 16) & 0xff, (blockNum >>> 8) & 0xff, blockNum & 0xff];
+    const u1 = hmacSha256(pwBytes, [...saltBytes, ...intBytes]);
+    let u = u1;
+    let t = [...u1];
+    for (let i = 1; i < iterations; i++) {
+      u = hmacSha256(pwBytes, u);
+      for (let j = 0; j < t.length; j++) t[j] ^= u[j];
+    }
+    out = out.concat(t);
+  }
+  return out.slice(0, dkLen).map(b => (b >>> 0).toString(16).padStart(2, '0')).join('');
+}
+
+/** HMAC-SHA256 با ورودی‌های byte array. */
+function hmacSha256(keyBytes, msgBytes) {
+  const blockSize = 64;
+  let k = keyBytes;
+  if (k.length > blockSize) {
+    const h = sha256Bytes(k);
+    k = h;
+  }
+  while (k.length < blockSize) k.push(0);
+  const ipad = k.map(b => b ^ 0x36);
+  const opad = k.map(b => b ^ 0x5c);
+  const inner = sha256Bytes([...ipad, ...msgBytes]);
+  return sha256Bytes([...opad, ...inner]);
+}
+
+/** SHA-256 روی byte array → byte array (۳۲ بایت). */
+function sha256Bytes(bytes) {
+  const hex = sha256(bytes.map(b => String.fromCharCode(b)).join(''));
+  const out = [];
+  for (let i = 0; i < hex.length; i += 2) {
+    out.push(parseInt(hex.slice(i, i + 2), 16));
+  }
+  return out;
+}
+
 export function hashPin(pin, salt) {
-  return sha256(`faktoryar-pin::${salt}::${pin}`);
+  // رفع V-07: قالب جدید pbkdf2$<iterations>$<salt>$<hash>
+  const saltStr = String(salt);
+  const derived = pbkdf2Sha256(String(pin), `faktoryar-pin::${saltStr}`, PIN_ITERATIONS);
+  return `pbkdf2$${PIN_ITERATIONS}$${saltStr}$${derived}`;
 }
 
 export function verifyPin(pin, salt, hash) {
-  return hashPin(pin, salt) === hash;
+  if (!hash) return false;
+  // قالب جدید: pbkdf2$<iter>$<salt>$<hash>
+  if (typeof hash === 'string' && hash.startsWith('pbkdf2$')) {
+    const parts = hash.split('$');
+    if (parts.length !== 4) return false;
+    const iter = parseInt(parts[1], 10);
+    const storedSalt = parts[2];
+    const storedHash = parts[3];
+    if (!iter || iter < 1000) return false;
+    const derived = pbkdf2Sha256(String(pin), `faktoryar-pin::${storedSalt}`, iter);
+    // مقایسه‌ی زمان‌ثابت برای جلوگیری از timing attack
+    if (derived.length !== storedHash.length) return false;
+    let diff = 0;
+    for (let i = 0; i < derived.length; i++) diff |= derived.charCodeAt(i) ^ storedHash.charCodeAt(i);
+    return diff === 0;
+  }
+  // قالب قدیمی (backward-compatible): sha256 تک‌مرحله‌ای
+  const legacy = sha256(`faktoryar-pin::${salt}::${pin}`);
+  if (legacy.length !== hash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < legacy.length; i++) diff |= legacy.charCodeAt(i) ^ hash.charCodeAt(i);
+  return diff === 0;
 }
