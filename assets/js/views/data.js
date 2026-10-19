@@ -190,10 +190,63 @@ export default async function dataView(params = {}) {
         btn('ورود انبارها', { icon: 'warehouse', variant: 'ghost', onClick: () => importWizard('warehouses') }),
         btn('ورود حساب‌های مالی', { icon: 'wallet', variant: 'ghost', onClick: () => importWizard('accounts') }),
         btn('ورود اسناد (فاکتورها) از CSV', { icon: 'invoice', variant: 'primary', onClick: importDocumentsWizard }),
+        btn('ورود چک از CSV', { icon: 'clock', variant: 'soft', onClick: chequesImportWizard }),
       ],
     }));
 
     return wrap;
+  }
+
+  /* ---------- ویزارد ورود چک از CSV ---------- */
+  async function chequesImportWizard() {
+    const { pickFile } = await import('../utils/files.js');
+    const file = await pickFile('.csv,text/csv');
+    if (!file) return;
+    const previewBox = h('div', { style: 'margin-top:12px' });
+    let parsed = null;
+
+    function analyze() {
+      parsed = io.parseChequesCSV(file.content);
+      previewBox.innerHTML = '';
+      const { rows, errors } = parsed;
+      previewBox.appendChild(h('div.status-tiles', {}, [
+        h('div.status-tile', { html: `<span>چک شناسایی‌شده</span><b>${L(rows.length)}</b>` }),
+        h('div.status-tile', { html: `<span>دریافتی / پرداختی</span><b>${L(rows.filter(r => r.kind === 'receivable').length)} / ${L(rows.filter(r => r.kind === 'payable').length)}</b>` }),
+        h('div.status-tile', { html: `<span style="color:var(--danger)">خطاها</span><b style="color:var(--danger)">${L(errors.length)}</b>` }),
+      ]));
+      if (rows.length) {
+        previewBox.appendChild(h('div.dt-scroll', { style: 'max-height:240px;margin-top:10px', html: `<table class="dt"><thead><tr>
+          <th class="c">نوع</th><th class="c">شماره چک</th><th class="l">طرف حساب</th><th class="n">مبلغ</th><th class="c">صدور</th><th class="c">سررسید</th></tr></thead>
+          <tbody>${rows.slice(0, 200).map(r => `<tr><td class="c">${r.kind === 'payable' ? 'پرداختی' : 'دریافتی'}</td><td class="c num">${L(r.chequeNo)}</td>
+          <td class="l">${E(r.partyName)}</td><td class="n num">${money(r.amount, { noSymbol: true })}</td><td class="c num">${L(r.issueDate)}</td><td class="c num">${L(r.dueDate)}</td></tr>`).join('')}</tbody></table>` }));
+      }
+      if (errors.length) previewBox.appendChild(h('div', { style: 'margin-top:10px;max-height:140px;overflow:auto', html: errors.slice(0, 30).map(e => `<div class="small" style="color:var(--danger)">ردیف ${L(e.row)}: ${E(e.error)}</div>`).join('') }));
+    }
+    analyze();
+
+    modal({
+      title: `ورود چک از CSV — ${E(file.name)}`, size: 'xl',
+      content: h('div', {}, [
+        h('div.tip-box', { html: `${icon('info', 17)}<div>ستون‌های لازم: <code>شماره چک، نوع (دریافتی/پرداختی)، کد طرف، مبلغ، سررسید</code>؛ اختیاری: <code>شناسه صیاد، تاریخ صدور، بانک، شعبه، توضیح</code>.\n          تاریخ‌ها با جداکننده <code>/</code> یا <code>-</code> پذیرفته می‌شوند. این مرحله <b>پیش‌نمایش (dry-run)</b> است؛ چک‌ها با وضعیت «در صندوق» ثبت می‌شوند و اثر مالی ندارند.</div>`, style: 'margin-bottom:12px' }),
+        previewBox,
+      ]),
+      footer: [
+        btn('دانلود الگو', { icon: 'download', variant: 'ghost', onClick: async () => { const { downloadText } = await import('../utils/files.js'); downloadText(io.chequesCsvTemplate(), 'cheques-template.csv', 'text/csv;charset=utf-8'); } }),
+        btn('انصراف', { variant: 'ghost', onClick: () => document.querySelector('.modal-backdrop')?.remove() }),
+        btn('ثبت چک‌های معتبر', {
+          icon: 'upload', variant: 'primary',
+          onClick: () => {
+            if (!parsed || !parsed.rows.length) { notify.error('چک معتبری برای ثبت وجود ندارد'); return; }
+            const res = io.importCheques(parsed.rows);
+            const okc = res.filter(r => r.ok).length;
+            notify.success(`${L(okc)} چک ثبت شد${res.length - okc ? ` — ${L(res.length - okc)} خطا` : ''}`);
+            res.filter(r => !r.ok).slice(0, 5).forEach(r => notify.error(r.error));
+            document.querySelector('.modal-backdrop')?.remove();
+            render();
+          },
+        }),
+      ],
+    });
   }
 
   async function importWizard(entity) {
