@@ -723,3 +723,188 @@ function selectOf(optionsList, value, onChange) {
   s.addEventListener('change', () => onChange(s.value));
   return s;
 }
+
+
+/* ================================================================== */
+/*                     گزارش مقایسه‌ای دو دوره                        */
+/* ================================================================== */
+
+export function compareView(params = {}) {
+  const page = h('div.page');
+  const now = new Date();
+  const mr = monthRange(now);
+  const pm = R.previousMonthRange(now);
+  const state = { aFrom: mr.from, aTo: mr.to, bFrom: pm.from, bTo: pm.to };
+
+  const dlt = (a, b) => {
+    const d = round(toNumber(a) - toNumber(b));
+    const pct = b ? (d / Math.abs(b)) * 100 : (a ? 100 : 0);
+    return { d, pct };
+  };
+  const trendHTML = (a, b) => {
+    const { d, pct } = dlt(a, b);
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+    return `<span class="trend ${cls}">${d > 0 ? '▲' : d < 0 ? '▼' : '•'} ${L(Math.abs(Math.round(pct * 10) / 10))}٪</span>`;
+  };
+
+  function metrics(from, to) {
+    const p = R.profitAndLoss({ from, to });
+    const s = R.salesReport({ from, to });
+    const pu = R.purchaseReport({ from, to });
+    return {
+      saleCount: p.saleCount, netSales: p.netSales, discount: p.salesDiscount, returns: p.salesReturns,
+      cogs: p.cogs, grossProfit: p.grossProfit, expenses: p.totalExpenses, netProfit: p.netProfit,
+      vat: round(s.totals.vat), qty: s.totals.qty,
+      purchaseCount: (pu.totals && pu.totals.count) || 0, purchaseNet: (pu.totals && pu.totals.net) || 0,
+      grossMargin: p.grossMargin, netMargin: p.netMargin,
+    };
+  }
+
+  function specRows() {
+    const A = metrics(state.aFrom, state.aTo);
+    const B = metrics(state.bFrom, state.bTo);
+    return {
+      A, B,
+      rows: [
+        { label: 'تعداد فاکتور فروش', a: A.saleCount, b: B.saleCount, count: true },
+        { label: 'فروش خالص', a: A.netSales, b: B.netSales },
+        { label: 'برگشت از فروش', a: A.returns, b: B.returns },
+        { label: 'تخفیفات', a: A.discount, b: B.discount },
+        { label: 'بهای تمام‌شده', a: A.cogs, b: B.cogs },
+        { label: 'سود ناخالص', a: A.grossProfit, b: B.grossProfit },
+        { label: 'هزینه‌های دوره', a: A.expenses, b: B.expenses },
+        { label: 'مالیات ارزش افزوده فروش', a: A.vat, b: B.vat },
+        { label: 'سود (زیان) خالص', a: A.netProfit, b: B.netProfit },
+        { label: 'حاشیه سود ناخالص ٪', a: round(A.grossMargin, 1), b: round(B.grossMargin, 1), plain: true },
+        { label: 'تعداد سند خرید', a: A.purchaseCount, b: A.purchaseCount !== undefined ? B.purchaseCount : 0, count: true },
+        { label: 'خرید خالص', a: A.purchaseNet, b: B.purchaseNet },
+      ],
+    };
+  }
+
+  function mkDp(key, label) {
+    const dp = datePicker({ value: state[key] });
+    dp.querySelector('input').addEventListener('change', () => {
+      const v = dp.dataset.dateValue;
+      if (v) { state[key] = v; render(); }
+    });
+    return [h('label', { text: label }), dp];
+  }
+
+  function render() {
+    page.innerHTML = '';
+    page.appendChild(pageHeader('گزارش مقایسه‌ای دو دوره', {
+      icon: 'chart', subtitle: 'مقایسه شاخص‌های فروش، خرید و سود بین دو بازه دلخواه',
+      breadcrumb: ['گزارش‌ها', 'مقایسه دوره‌ها'],
+    }));
+
+    const presets = h('div.btn-group');
+    const setPreset = (af, at, bf, bt) => { state.aFrom = af; state.aTo = at; state.bFrom = bf; state.bTo = bt; render(); };
+    [
+      ['ماه جاری vs قبل', () => { const m = monthRange(now), p = R.previousMonthRange(now); return [m.from, m.to, p.from, p.to]; }],
+      ['امسال vs پارسال', () => { const y = yearRange(now); const jy = +String(y.from).slice(0, 4); return [y.from, y.to, `${jy - 1}/01/01`, `${jy - 1}/12/29`]; }],
+      ['۹۰ روز اخیر vs ۹۰ روز قبل', () => { const t = jFormat(now); return [addDays(t, -90), t, addDays(t, -180), addDays(t, -91)]; }],
+    ].forEach(([label, f]) => presets.appendChild(btn(label, { size: 'sm', variant: 'ghost', onClick: () => setPreset(...f()) })));
+
+    page.appendChild(toolbar([
+      h('div.date-filter', {}, [...mkDp('aFrom', 'دوره الف — از'), ...mkDp('aTo', 'تا'), ...mkDp('bFrom', 'دوره ب — از'), ...mkDp('bTo', 'تا'), presets]),
+      { type: 'spacer' },
+      {
+        type: 'group', items: [
+          { label: 'چاپ', icon: 'print', variant: 'ghost', size: 'sm', onClick: () => doPrint() },
+          { label: 'CSV', icon: 'download', variant: 'ghost', size: 'sm', onClick: () => doExport('csv') },
+          { label: 'اکسل', icon: 'download', variant: 'ghost', size: 'sm', onClick: () => doExport('xlsx') },
+        ],
+      },
+    ]));
+
+    const { A, B, rows } = specRows();
+
+    page.appendChild(statGrid([
+      kpi({ title: 'فروش خالص (الف)', value: money(A.netSales), sub: `دوره ب: ${money(B.netSales, { noSymbol: true })}`, trend: dlt(A.netSales, B.netSales).pct, icon: 'cart', color: 'primary' }),
+      kpi({ title: 'سود خالص (الف)', value: money(A.netProfit), sub: `دوره ب: ${money(B.netProfit, { noSymbol: true })}`, trend: dlt(A.netProfit, B.netProfit).pct, icon: A.netProfit >= 0 ? 'arrowUp' : 'arrowDown', color: A.netProfit >= 0 ? 'success' : 'danger' }),
+      kpi({ title: 'بهای تمام‌شده (الف)', value: money(A.cogs), sub: `دوره ب: ${money(B.cogs, { noSymbol: true })}`, trend: dlt(A.cogs, B.cogs).pct, icon: 'box', color: 'warning' }),
+      kpi({ title: 'فاکتورهای فروش (الف)', value: L(A.saleCount), sub: `دوره ب: ${L(B.saleCount)} سند`, trend: dlt(A.saleCount, B.saleCount).pct, icon: 'file', color: 'info' }),
+    ], 4));
+
+    /* جدول ردیف‌به‌ردیف */
+    const body = rows.map(r => {
+      const { d } = dlt(r.a, r.b);
+      const fv = v => r.plain ? L(v) + '٪' : r.count ? L(v) : money(v, { noSymbol: true });
+      return `<tr>
+        <td class="l">${E(r.label)}</td>
+        <td class="n num">${fv(r.a)}</td>
+        <td class="n num">${fv(r.b)}</td>
+        <td class="n num" style="color:${d > 0 ? 'var(--success)' : d < 0 ? 'var(--danger)' : 'inherit'}">${r.plain || r.count ? L(Math.abs(d)) + (r.plain ? '٪' : '') : money(Math.abs(d), { noSymbol: true })}</td>
+        <td class="n">${trendHTML(r.a, r.b)}</td>
+      </tr>`;
+    }).join('');
+    page.appendChild(card(`مقایسه ردیف‌به‌ردیف — الف: ${state.aFrom} تا ${state.aTo} • ب: ${state.bFrom} تا ${state.bTo}`, h('table.dt', {
+      html: `<thead><tr><th class="l">شرح</th><th class="n">دوره الف</th><th class="n">دوره ب</th><th class="n">تغییر</th><th class="n">درصد تغییر</th></tr></thead><tbody>${body}</tbody>`,
+    })));
+
+    /* نمودار گروهی دسته‌بندی‌ها */
+    const catA = R.salesByCategory({ from: state.aFrom, to: state.aTo });
+    const catB = R.salesByCategory({ from: state.bFrom, to: state.bTo });
+    const catMap = new Map();
+    catA.forEach(c => catMap.set(c.label, { a: c.value, b: 0 }));
+    catB.forEach(c => catMap.set(c.label, { a: (catMap.get(c.label) || { a: 0 }).a, b: c.value }));
+    const cats = [...catMap.entries()].map(([label, v]) => ({ label, ...v }))
+      .sort((x, y) => (y.a + y.b) - (x.a + x.b)).slice(0, 10);
+
+    const row2 = h('div.grid-2');
+    row2.appendChild(card('فروش دسته‌بندی‌ها در دو دوره', cats.length
+      ? h('div', { html: barChart(cats.map(c => c.label), [
+          { label: 'دوره الف', data: cats.map(c => c.a), color: '#2f6df6' },
+          { label: 'دوره ب', data: cats.map(c => c.b), color: '#adb5bd' },
+        ], { height: 270 }) })
+      : emptyState('فروشی در این دوره‌ها ثبت نشده است')));
+
+    /* نمودار ماهانه هر دو دوره */
+    const mA = R.salesReport({ from: state.aFrom, to: state.aTo, groupBy: 'month' }).rows;
+    const mB = R.salesReport({ from: state.bFrom, to: state.bTo, groupBy: 'month' }).rows;
+    const keys = [...new Set([...mA.map(r => r.key), ...mB.map(r => r.key)])].sort();
+    const get = (arr, k) => { const f = arr.find(r => r.key === k); return f ? f.net : 0; };
+    row2.appendChild(card('فروش ماهانه دو دوره', keys.length
+      ? h('div', { html: barChart(keys.map(k => jMonthLabel(k)), [
+          { label: 'دوره الف', data: keys.map(k => get(mA, k)), color: '#0ca678' },
+          { label: 'دوره ب', data: keys.map(k => get(mB, k)), color: '#ced4da' },
+        ], { height: 270 }) })
+      : emptyState('داده ماهانه‌ای نیست')));
+    page.appendChild(row2);
+  }
+
+  function doExport(kind) {
+    const { rows } = specRows();
+    const out = rows.map(r => ({
+      'شرح': r.label,
+      'دوره الف': r.a, 'دوره ب': r.b,
+      'تغییر': round(r.a - r.b),
+      'درصد تغییر': r.b ? round((r.a - r.b) / Math.abs(r.b) * 100, 1) : '',
+    }));
+    const cols = Object.keys(out[0]).map(k => ({ key: k, label: k }));
+    try {
+      if (kind === 'xlsx') exportRowsToXLSX(out, cols, 'مقایسه دوره‌ها');
+      else exportRowsCSV(out, cols, `compare-${state.aFrom}_${state.bFrom}.csv`);
+      notify.success('خروجی دانلود شد');
+    } catch (e) { notify.error(e.message); }
+  }
+
+  function doPrint() {
+    const { rows } = specRows();
+    import('../services/print.js').then(({ printReport }) => printReport({
+      title: 'گزارش مقایسه‌ای دو دوره',
+      subtitle: `الف: ${state.aFrom} تا ${state.aTo} • ب: ${state.bFrom} تا ${state.bTo}`,
+      columns: [
+        { label: 'شرح', align: 'left', value: r => E(r.label) },
+        { label: 'دوره الف', align: 'right', value: r => r.plain ? L(r.a) + '٪' : r.count ? L(r.a) : money(r.a, { noSymbol: true }) },
+        { label: 'دوره ب', align: 'right', value: r => r.plain ? L(r.b) + '٪' : r.count ? L(r.b) : money(r.b, { noSymbol: true }) },
+        { label: 'تغییر', align: 'right', value: r => r.plain || r.count ? L(round(r.a - r.b)) : money(round(r.a - r.b), { noSymbol: true }) },
+      ],
+      rows,
+    }));
+  }
+
+  render();
+  return page;
+}
