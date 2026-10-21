@@ -848,6 +848,63 @@ export async function runAll(onProgress) {
     ok('طرف حساب ناشناخته خطا می‌گیرد', bp.errors.some(e => e.error.includes('طرف حساب')));
   }
 
+  /* ============ ورود چک از CSV ============ */
+  section('چک از CSV');
+  onProgress && onProgress(group);
+  {
+    const today = J.jFormat(new Date());
+    const party = db.query.first('parties', p => p.type === 'customer') || db.query.all('parties')[0];
+    const csv = '\ufeffشماره چک,شناسه صیاد,نوع,کد طرف,مبلغ,تاریخ صدور,سررسید,بانک,شعبه,توضیح\n' +
+      `777123,140533175520001,دریافتی,${party.code},120000000,${today},${J.addDays(today, 30)},ملت,مرکزی,تست\n` +
+      `777124,,پرداختی,${party.code},50000000,${today},${J.addDays(today, 45)},ملی,,\n`;
+    const parsed = io.parseChequesCSV(csv);
+    eq('دو چک شناسایی شد', parsed.rows.length, 2);
+    eq('بدون خطا', parsed.errors.length, 0);
+    eq('چک اول دریافتی است', parsed.rows[0].kind, 'receivable');
+    eq('چک دوم پرداختی است', parsed.rows[1].kind, 'payable');
+    ok('طرف حساب نگاشت شد', !!parsed.rows[0].partyId);
+    const before = db.countAll().cheques;
+    const res = io.importCheques(parsed.rows);
+    eq('هر دو چک ثبت شد', res.filter(r => r.ok).length, 2);
+    eq('تعداد چک‌ها افزایش یافت', db.countAll().cheques, before + 2);
+    ok('چک با وضعیت در صندوق ثبت شد', db.query.all('cheques').some(c => c.chequeNo === '777123' && c.status === 'safe'));
+    // حالت‌های خطا
+    const bad = io.parseChequesCSV('\ufeffشماره چک,نوع,کد طرف,مبلغ,سررسید\n999,نامعتبر,NO-PARTY,-5,1405/01/01');
+    ok('ردیف نامعتبر چند خطا می‌گیرد', bad.errors.length >= 2 && bad.rows.length === 0);
+    const badDue = io.parseChequesCSV(`\ufeffشماره چک,نوع,کد طرف,مبلغ,تاریخ صدور,سررسید\n998,دریافتی,${party.code},1000,1405/05/01,1405/04/01`);
+    ok('سررسید پیش از صدور خطا می‌گیرد', badDue.errors.some(e => e.error.includes('سررسید پیش از تاریخ صدور')));
+    ok('ستون‌های لازم بررسی می‌شوند', io.parseChequesCSV('\ufeffالف,ب\n1,2').errors.length >= 1);
+    ok('الگوی CSV چک معتبر است', io.chequesCsvTemplate().includes('شماره چک') && io.parseChequesCSV(io.chequesCsvTemplate()).rows.length <= 1);
+  }
+
+  /* ============ نگهبان‌های تقویم (رفع کرش سال نامعتبر) ============ */
+  section('نگهبان تقویم');
+  onProgress && onProgress(group);
+  {
+    eq('سال خارج از دامنه null می‌دهد', J.parseJalali('164/01/01'), null);
+    eq('سال منفی null می‌دهد', J.parseJalali('-457/03/20'), null);
+    eq('ماه نامعتبر null می‌دهد', J.parseJalali('1405/13/01'), null);
+    eq('روز بیش از طول ماه null می‌دهد', J.parseJalali('1405/07/32'), null);
+    eq('رشته غیرتاریخ null می‌دهد', J.parseJalali('abc'), null);
+    ok('جداکننده خط‌تیره درست پارس می‌شود', (() => { const p = J.parseJalali('1390-01-01'); return !!p && p.jy === 1390 && p.jm === 1 && p.jd === 1; })());
+    ok('toJalali برای تاریخ باستانی null می‌دهد نه throw', J.toJalali(new Date('0164-01-01T00:00:00')) === null);
+    ok('isValidJDate درست کار می‌کند', J.isValidJDate(1405, 7, 16) === true && J.isValidJDate(1405, 7, 40) === false && J.isValidJDate(-457, 3, 20) === false);
+    ok('اسفند کبیسه اعتبارسنجی می‌شود', J.isValidJDate(1403, 12, 30) === true && J.isValidJDate(1404, 12, 30) === false);
+  }
+
+  /* ============ گزارش مقایسه‌ای ============ */
+  section('گزارش مقایسه‌ای');
+  onProgress && onProgress(group);
+  {
+    const yr = J.yearRange(new Date());
+    const A = rep.profitAndLoss({ from: yr.from, to: yr.to });
+    const B = rep.profitAndLoss({ from: `${J.todayJ().jy - 1}/01/01`, to: `${J.todayJ().jy - 1}/12/29` });
+    ok('دوره جاری داده دارد', A.netSales > 0 || A.saleCount > 0);
+    ok('دوره قبل بدون خطا محاسبه شد', typeof B.netSales === 'number');
+    const SA = rep.salesByCategory({ from: yr.from, to: yr.to });
+    ok('دسته‌بندی‌ها آرایه است', Array.isArray(SA));
+  }
+
   onProgress && onProgress('done');
   return { pass, fail, total: pass + fail, results, stats: { seed: stats, storage: storeMod.storageInfo() } };
 }
