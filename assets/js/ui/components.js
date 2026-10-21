@@ -146,7 +146,8 @@ export const notify = {
 };
 
 /* ---------------- مودال ---------------- */
-export // v1.5.2: modal اکنون focus trap دارد (رفع WCAG 2.4.3)\nfunction modal({ title = '', content, footer = null, size = 'md', onClose, class: cls = '' }) {
+// v1.5.2: modal اکنون focus trap دارد (رفع WCAG 2.4.3)
+export function modal({ title = '', content, footer = null, size = 'md', onClose, class: cls = '' }) {
   const back = h('div.modal-backdrop' + (cls ? '.' + cls.split(' ').join('.') : ''));
   const box = h(`div.modal.m-${size}`, { role: 'dialog', 'aria-modal': 'true' });
   const head = h('div.modal-head');

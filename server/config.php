@@ -65,7 +65,7 @@ define('ALLOWED_ENTITIES', [
 
 /* ---------- ۷. منطقه زمانی و زبان ---------- */
 date_default_timezone_set('Asia/Tehran');
-define('APP_VERSION', '1.9.0');
+define('APP_VERSION', '2.0.0');
 define('DEBUG_MODE', false);   // در محیط عملیاتی حتماً false باشد
 
 /* ---------- ۷-الف. حفاظت CSRF ---------- */
