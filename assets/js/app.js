@@ -83,6 +83,7 @@ const ROUTES = {
   'report-vat': wrap(V.reports, 'vatReportView'),
   'report-cash': wrap(V.reports, 'cashReportView'),
   'report-production': wrap(V.reports, 'productionReportView'),
+  'report-compare': wrap(V.reports, 'compareView'),
 
   products: wrap(V.basics, 'productsView'),
   categories: wrap(V.basics, 'categoriesView'),
