@@ -110,6 +110,7 @@ const VIEWS = [
   ['report-vat', () => import('../assets/js/views/reports.js'), 'vatReportView', {}],
   ['report-cash', () => import('../assets/js/views/reports.js'), 'cashReportView', {}],
   ['report-production', () => import('../assets/js/views/reports.js'), 'productionReportView', {}],
+  ['report-compare', () => import('../assets/js/views/reports.js'), 'compareView', {}],
   ['settings', () => import('../assets/js/views/settings.js'), 'default', {}],
   ['data', () => import('../assets/js/views/data.js'), 'default', {}],
   ['users', () => import('../assets/js/views/users.js'), 'default', {}],
@@ -252,6 +253,35 @@ try {
   pass++; console.log('  ✓ قالب چاپ گزارش');
 } catch (e) { fail++; console.log('  ✗ قالب چاپ گزارش — ' + e.message); }
 
+// ---- آزمون داشبوردهای اختصاصی نقش‌ها ----
+try {
+  const dashMod = await import('../assets/js/views/dashboard.js');
+  const prevActive = db.settings().security.activeUserId || '';
+  if (!db.query.find('users', 'u_sales_t')) db.cmd.add('users', { id: 'u_sales_t', username: 'sales_t', name: 'فروشنده تست', role: 'sales', active: true }, { silent: true });
+  if (!db.query.find('users', 'u_viewer_t')) db.cmd.add('users', { id: 'u_viewer_t', username: 'viewer_t', name: 'ناظر تست', role: 'viewer', active: true }, { silent: true });
+  const roleCases = [
+    ['u_wh', 'داشبورد انبار'],
+    ['u_sales_t', 'داشبورد فروش'],
+    ['u_viewer_t', 'داشبورد کلی'],
+  ];
+  for (const [uid, marker] of roleCases) {
+    const before = errors.length;
+    db.setSettings({ security: { activeUserId: uid } });
+    const node = await dashMod.default({});
+    content.innerHTML = '';
+    content.appendChild(node);
+    if (!content.innerHTML.includes(marker)) throw new Error(`نشان «${marker}» برای کاربر ${uid} یافت نشد`);
+    if (errors.length > before) throw new Error('خطای کنسول: ' + errors[before]);
+    pass++; console.log('  ✓ داشبورد نقش — ' + marker);
+  }
+  db.setSettings({ security: { activeUserId: prevActive } });
+  const adminNode = await dashMod.default({});
+  if (!adminNode || !adminNode.appendChild) throw new Error('داشبورد مدیر نامعتبر');
+  content.innerHTML = '';
+  content.appendChild(adminNode);
+  pass++; console.log('  ✓ داشبورد مدیر/حسابدار (حالت کامل)');
+} catch (e) { fail++; console.log('  ✗ داشبورد نقش‌محور — ' + e.message); }
+
 // ---- تولید پیش‌نمایش ایستا ----
 if (PREVIEW) {
   const fs = await import('node:fs');
@@ -269,6 +299,7 @@ if (PREVIEW) {
     ['ledger', () => import('../assets/js/views/ledger.js'), 'default', {}],
     ['mouodian', () => import('../assets/js/views/mouodian.js'), 'default', {}],
     ['assets', () => import('../assets/js/views/assets.js'), 'default', {}],
+    ['report-compare', () => import('../assets/js/views/reports.js'), 'compareView', {}],
   ];
   for (const [name, loader, fn, params] of shots) {
     try {
@@ -280,6 +311,23 @@ if (PREVIEW) {
       console.log(`  📄 پیش‌نمایش: view-${name}.html`);
     } catch (e) { console.log('  ✗ پیش‌نمایش ' + name + ': ' + e.message); }
   }
+  // داشبوردهای نقش‌محور (پیش‌نمایش ایستا)
+  try {
+    const dashMod = await import('../assets/js/views/dashboard.js');
+    const prevActive = db.settings().security.activeUserId || '';
+    const roleShots = [['u_wh', 'warehouse'], ['u_sales_t', 'sales'], ['u_viewer_t', 'viewer']];
+    for (const [uid, name] of roleShots) {
+      if (!db.query.find('users', uid)) continue;
+      db.setSettings({ security: { activeUserId: uid } });
+      const node = await dashMod.default({});
+      content.innerHTML = '';
+      content.appendChild(node);
+      fs.writeFileSync(`${PREVIEW_DIR}/view-dashboard-${name}.html`, shellHtml(`dashboard-${name}`, content.innerHTML, 'light'));
+      console.log(`  📄 پیش‌نمایش: view-dashboard-${name}.html`);
+    }
+    db.setSettings({ security: { activeUserId: prevActive } });
+  } catch (e) { console.log('  ✗ پیش‌نمایش داشبوردهای نقش: ' + e.message); }
+
   // قالب چاپ فاکتور
   try {
     const pr = await import('../assets/js/services/print.js');
