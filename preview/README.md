@@ -17,6 +17,14 @@
 | `view-production.html` | برگه‌های تولید |
 | `view-finance.html` | دریافت و پرداخت |
 | `view-settings.html` | تنظیمات |
+| `view-report-compare.html` | **گزارش مقایسه‌ای دو دوره** (جدید) |
+| `view-dashboard-sales.html` | **داشبورد نقش فروشنده** (جدید) |
+| `view-dashboard-warehouse.html` | **داشبورد نقش انباردار** (جدید) |
+| `view-dashboard-viewer.html` | **داشبورد نقش مشاهده‌گر** (جدید) |
+| `view-cheques.html` | چک‌ها و سررسیدها |
+| `view-ledger.html` | دفتر کل و ترازنامه |
+| `view-assets.html` | دارایی ثابت و استهلاک |
+| `view-mouodian.html` | سامانه مؤدیان |
 | `invoice-print.html` | قالب چاپ فاکتور (کاغذ سفید) |
 
 ## تولید مجدد
