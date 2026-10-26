@@ -1,0 +1,121 @@
+<!DOCTYPE html><html lang="fa" dir="rtl" data-theme="light"><head><meta charset="utf-8">
+<title>report-compare</title>
+<link rel="stylesheet" href="../vendor/vazirmatn.css">
+<link rel="stylesheet" href="../assets/css/style.css">
+<link rel="stylesheet" href="../assets/css/print.css">
+<style>body{background:var(--bg)}#content{padding:20px 22px}</style>
+</head><body><div id="content"><div class="page"><header class="page-head"><div class="ph-right"><span class="ph-ic"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-5 3 3 5-7"></path></svg></span><div class="ph-text"><nav class="crumb"><span>گزارش‌ها</span><span class="sep">/</span><span>مقایسه دوره‌ها</span></nav><h1>گزارش مقایسه‌ای دو دوره</h1><p class="sub">مقایسه شاخص‌های فروش، خرید و سود بین دو بازه دلخواه</p></div></div><div class="ph-actions"></div></header><div class="toolbar"><div class="date-filter"><label>دوره الف — از</label><div class="date-picker" data-date-value="1405/07/01"><input class="inp dp-input" type="text" name="date" placeholder="انتخاب تاریخ" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded="false"><button class="dp-btn" type="button" title="انتخاب تاریخ" aria-label="بازکردن تقویم"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg></button></div><label>تا</label><div class="date-picker" data-date-value="1405/07/30"><input class="inp dp-input" type="text" name="date" placeholder="انتخاب تاریخ" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded="false"><button class="dp-btn" type="button" title="انتخاب تاریخ" aria-label="بازکردن تقویم"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg></button></div><label>دوره ب — از</label><div class="date-picker" data-date-value="1405/06/01"><input class="inp dp-input" type="text" name="date" placeholder="انتخاب تاریخ" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded="false"><button class="dp-btn" type="button" title="انتخاب تاریخ" aria-label="بازکردن تقویم"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg></button></div><label>تا</label><div class="date-picker" data-date-value="1405/06/31"><input class="inp dp-input" type="text" name="date" placeholder="انتخاب تاریخ" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded="false"><button class="dp-btn" type="button" title="انتخاب تاریخ" aria-label="بازکردن تقویم"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg></button></div><div class="btn-group"><button class="btn btn-ghost btn-sm" type="button" title="ماه جاری vs قبل"><span>ماه جاری vs قبل</span></button><button class="btn btn-ghost btn-sm" type="button" title="امسال vs پارسال"><span>امسال vs پارسال</span></button><button class="btn btn-ghost btn-sm" type="button" title="۹۰ روز اخیر vs ۹۰ روز قبل"><span>۹۰ روز اخیر vs ۹۰ روز قبل</span></button></div></div><div class="spacer"></div><div class="tb-group"><button class="btn btn-ghost btn-sm" type="button" title="چاپ"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg><span>چاپ</span></button><button class="btn btn-ghost btn-sm" type="button" title="CSV"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="M7 10l5 5 5-5"></path><path d="M12 15V3"></path></svg><span>CSV</span></button><button class="btn btn-ghost btn-sm" type="button" title="اکسل"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="M7 10l5 5 5-5"></path><path d="M12 15V3"></path></svg><span>اکسل</span></button></div></div><div class="stat-grid" style="--cols: 4;"><div class="kpi">
+    <div class="kpi-ic primary"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.6"></circle><circle cx="18" cy="20" r="1.6"></circle><path d="M2 3h3l2.4 12.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.6L21 7H6"></path></svg></div>
+    <div class="kpi-body">
+      <div class="kpi-title">فروش خالص (الف)</div>
+      <div class="kpi-value">۵,۸۷۳,۱۹۳ تومان</div>
+      <div class="kpi-sub">
+        <span>دوره ب: ۱۲۱,۹۸۷,۱۲۸</span>
+        <span class="trend down">▼ ۹۵.۲٪</span>
+      </div>
+    </div>
+    </div><div class="kpi">
+    <div class="kpi-ic danger"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></div>
+    <div class="kpi-body">
+      <div class="kpi-title">سود خالص (الف)</div>
+      <div class="kpi-value">-۸۵,۲۹۶ تومان</div>
+      <div class="kpi-sub">
+        <span>دوره ب: ۲۷,۸۷۵,۴۱۷</span>
+        <span class="trend down">▼ ۱۰۰.۳٪</span>
+      </div>
+    </div>
+    </div><div class="kpi">
+    <div class="kpi-ic warning"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8.5v7a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4a2 2 0 0 1-1-1.7v-7a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4a2 2 0 0 1 1 1.7Z"></path><path d="m3.3 7.5 8.7 5 8.7-5"></path><path d="M12 22V12"></path></svg></div>
+    <div class="kpi-body">
+      <div class="kpi-title">بهای تمام‌شده (الف)</div>
+      <div class="kpi-value">۴,۵۵۸,۴۸۹ تومان</div>
+      <div class="kpi-sub">
+        <span>دوره ب: ۷۵,۵۱۱,۷۱۱</span>
+        <span class="trend down">▼ ۹۴٪</span>
+      </div>
+    </div>
+    </div><div class="kpi">
+    <div class="kpi-ic info"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg></div>
+    <div class="kpi-body">
+      <div class="kpi-title">فاکتورهای فروش (الف)</div>
+      <div class="kpi-value">۷</div>
+      <div class="kpi-sub">
+        <span>دوره ب: ۲۷ سند</span>
+        <span class="trend down">▼ ۷۴.۱٪</span>
+      </div>
+    </div>
+    </div></div><div class="card"><div class="card-head"><h3>مقایسه ردیف‌به‌ردیف — الف: 1405/07/01 تا 1405/07/30 • ب: 1405/06/01 تا 1405/06/31</h3><div class="card-actions"></div></div><div class="card-body"><table class="dt"><thead><tr><th class="l">شرح</th><th class="n">دوره الف</th><th class="n">دوره ب</th><th class="n">تغییر</th><th class="n">درصد تغییر</th></tr></thead><tbody><tr>
+        <td class="l">تعداد فاکتور فروش</td>
+        <td class="n num">۷</td>
+        <td class="n num">۲۷</td>
+        <td class="n num" style="color:var(--danger)">۲۰</td>
+        <td class="n"><span class="trend down">▼ ۷۴.۱٪</span></td>
+      </tr><tr>
+        <td class="l">فروش خالص</td>
+        <td class="n num">۵,۸۷۳,۱۹۳</td>
+        <td class="n num">۱۲۱,۹۸۷,۱۲۸</td>
+        <td class="n num" style="color:var(--danger)">۱۱۶,۱۱۳,۹۳۵</td>
+        <td class="n"><span class="trend down">▼ ۹۵.۲٪</span></td>
+      </tr><tr>
+        <td class="l">برگشت از فروش</td>
+        <td class="n num">۰</td>
+        <td class="n num">۰</td>
+        <td class="n num" style="color:inherit">۰</td>
+        <td class="n"><span class="trend flat">• ۰٪</span></td>
+      </tr><tr>
+        <td class="l">تخفیفات</td>
+        <td class="n num">۳۹,۰۰۰</td>
+        <td class="n num">۳,۰۴۶,۲۴۸</td>
+        <td class="n num" style="color:var(--danger)">۳,۰۰۷,۲۴۸</td>
+        <td class="n"><span class="trend down">▼ ۹۸.۷٪</span></td>
+      </tr><tr>
+        <td class="l">بهای تمام‌شده</td>
+        <td class="n num">۴,۵۵۸,۴۸۹</td>
+        <td class="n num">۷۵,۵۱۱,۷۱۱</td>
+        <td class="n num" style="color:var(--danger)">۷۰,۹۵۳,۲۲۲</td>
+        <td class="n"><span class="trend down">▼ ۹۴٪</span></td>
+      </tr><tr>
+        <td class="l">سود ناخالص</td>
+        <td class="n num">۱,۳۱۴,۷۰۴</td>
+        <td class="n num">۴۶,۴۷۵,۴۱۷</td>
+        <td class="n num" style="color:var(--danger)">۴۵,۱۶۰,۷۱۳</td>
+        <td class="n"><span class="trend down">▼ ۹۷.۲٪</span></td>
+      </tr><tr>
+        <td class="l">هزینه‌های دوره</td>
+        <td class="n num">۱,۴۰۰,۰۰۰</td>
+        <td class="n num">۲۹,۶۰۰,۰۰۰</td>
+        <td class="n num" style="color:var(--danger)">۲۸,۲۰۰,۰۰۰</td>
+        <td class="n"><span class="trend down">▼ ۹۵.۳٪</span></td>
+      </tr><tr>
+        <td class="l">مالیات ارزش افزوده فروش</td>
+        <td class="n num">۵۸۷,۳۱۹</td>
+        <td class="n num">۱۲,۱۹۸,۷۱۴</td>
+        <td class="n num" style="color:var(--danger)">۱۱,۶۱۱,۳۹۵</td>
+        <td class="n"><span class="trend down">▼ ۹۵.۲٪</span></td>
+      </tr><tr>
+        <td class="l">سود (زیان) خالص</td>
+        <td class="n num">-۸۵,۲۹۶</td>
+        <td class="n num">۲۷,۸۷۵,۴۱۷</td>
+        <td class="n num" style="color:var(--danger)">۲۷,۹۶۰,۷۱۳</td>
+        <td class="n"><span class="trend down">▼ ۱۰۰.۳٪</span></td>
+      </tr><tr>
+        <td class="l">حاشیه سود ناخالص ٪</td>
+        <td class="n num">۲۲.۴٪</td>
+        <td class="n num">۳۸.۱٪</td>
+        <td class="n num" style="color:var(--danger)">۱۶٪</td>
+        <td class="n"><span class="trend down">▼ ۴۲٪</span></td>
+      </tr><tr>
+        <td class="l">تعداد سند خرید</td>
+        <td class="n num">۲</td>
+        <td class="n num">۵</td>
+        <td class="n num" style="color:var(--danger)">۳</td>
+        <td class="n"><span class="trend down">▼ ۶۰٪</span></td>
+      </tr><tr>
+        <td class="l">خرید خالص</td>
+        <td class="n num">۲۴,۶۴۸,۸۲۱</td>
+        <td class="n num">۱۲۵,۳۹۵,۲۴۳</td>
+        <td class="n num" style="color:var(--danger)">۱۰۰,۷۴۶,۴۲۲</td>
+        <td class="n"><span class="trend down">▼ ۸۰.۳٪</span></td>
+      </tr></tbody></table></div></div><div class="grid-2"><div class="card"><div class="card-head"><h3>فروش دسته‌بندی‌ها در دو دوره</h3><div class="card-actions"></div></div><div class="card-body"><div><div class="chart-wrap"><div class="chart-legend"><span class="lg"><i style="background:#2f6df6"></i>دوره الف</span><span class="lg"><i style="background:#adb5bd"></i>دوره ب</span></div>
+  <svg viewBox="0 0 760 270" preserveAspectRatio="xMidYMid meet" class="chart-svg" role="img"><line x1="62" y1="226" x2="742" y2="226" stroke="var(--border)" stroke-width="1" stroke-dasharray=""></line><line x1="62" y1="174" x2="742" y2="174" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="122" x2="742" y2="122" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="70" x2="742" y2="70" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="18" x2="742" y2="18" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><text x="54" y="230" text-anchor="end" font-size="10.5" fill="var(--muted)">۰</text><text x="54" y="178" text-anchor="end" font-size="10.5" fill="var(--muted)">۲۵.۰ میلیون</text><text x="54" y="126" text-anchor="end" font-size="10.5" fill="var(--muted)">۵۰.۰ میلیون</text><text x="54" y="74" text-anchor="end" font-size="10.5" fill="var(--muted)">۷۵.۰ میلیون</text><text x="54" y="22" text-anchor="end" font-size="10.5" fill="var(--muted)">۱۰۰.۰ میلیون</text><text x="147" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">میز و میز ناهارخوری</text><text x="317" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">مبلمان اداری</text><text x="487" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">خدمات</text><text x="657" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">لوازم جانبی</text><rect x="94.3" y="226" width="50.7" height="0" rx="3" fill="#2f6df6" opacity="0.92"><title>میز و میز ناهارخوری — دوره الف: ۰</title></rect><rect x="147" y="55.747996" width="50.7" height="170.252004" rx="3" fill="#adb5bd" opacity="0.92"><title>میز و میز ناهارخوری — دوره ب: ۸۱.۹ میلیون</title></rect><rect x="264.3" y="219.90439152" width="50.7" height="6.09560848" rx="3" fill="#2f6df6" opacity="0.92"><title>مبلمان اداری — دوره الف: ۲.۹ میلیون</title></rect><rect x="317" y="173.5789352" width="50.7" height="52.4210648" rx="3" fill="#adb5bd" opacity="0.92"><title>مبلمان اداری — دوره ب: ۲۵.۲ میلیون</title></rect><rect x="434.3" y="221.556288" width="50.7" height="4.4437120000000006" rx="3" fill="#2f6df6" opacity="0.92"><title>خدمات — دوره الف: ۲.۱ میلیون</title></rect><rect x="487" y="197.123776" width="50.7" height="28.876224" rx="3" fill="#adb5bd" opacity="0.92"><title>خدمات — دوره ب: ۱۳.۹ میلیون</title></rect><rect x="604.3" y="224.32307904" width="50.7" height="1.6769209600000001" rx="3" fill="#2f6df6" opacity="0.92"><title>لوازم جانبی — دوره الف: ۸۰۶ هزار</title></rect><rect x="657" y="223.81606656" width="50.7" height="2.18393344" rx="3" fill="#adb5bd" opacity="0.92"><title>لوازم جانبی — دوره ب: ۱.۰ میلیون</title></rect></svg></div></div></div></div><div class="card"><div class="card-head"><h3>فروش ماهانه دو دوره</h3><div class="card-actions"></div></div><div class="card-body"><div><div class="chart-wrap"><div class="chart-legend"><span class="lg"><i style="background:#0ca678"></i>دوره الف</span><span class="lg"><i style="background:#ced4da"></i>دوره ب</span></div>
+  <svg viewBox="0 0 760 270" preserveAspectRatio="xMidYMid meet" class="chart-svg" role="img"><line x1="62" y1="226" x2="742" y2="226" stroke="var(--border)" stroke-width="1" stroke-dasharray=""></line><line x1="62" y1="174" x2="742" y2="174" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="122" x2="742" y2="122" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="70" x2="742" y2="70" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><line x1="62" y1="18" x2="742" y2="18" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"></line><text x="54" y="230" text-anchor="end" font-size="10.5" fill="var(--muted)">۰</text><text x="54" y="178" text-anchor="end" font-size="10.5" fill="var(--muted)">۵۰.۰ میلیون</text><text x="54" y="126" text-anchor="end" font-size="10.5" fill="var(--muted)">۱۰۰.۰ میلیون</text><text x="54" y="74" text-anchor="end" font-size="10.5" fill="var(--muted)">۱۵۰.۰ میلیون</text><text x="54" y="22" text-anchor="end" font-size="10.5" fill="var(--muted)">۲۰۰.۰ میلیون</text><text x="232" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">شهریور 1405</text><text x="572" y="250" text-anchor="middle" font-size="10.5" fill="var(--muted)">مهر 1405</text><rect x="126.6" y="226" width="103.4" height="0" rx="3" fill="#0ca678" opacity="0.92"><title>شهریور 1405 — دوره الف: ۰</title></rect><rect x="232" y="99.13338688" width="103.4" height="126.86661312" rx="3" fill="#ced4da" opacity="0.92"><title>شهریور 1405 — دوره ب: ۱۲۲.۰ میلیون</title></rect><rect x="466.6" y="219.89187928" width="103.4" height="6.1081207200000005" rx="3" fill="#0ca678" opacity="0.92"><title>مهر 1405 — دوره الف: ۵.۹ میلیون</title></rect><rect x="572" y="226" width="103.4" height="0" rx="3" fill="#ced4da" opacity="0.92"><title>مهر 1405 — دوره ب: ۰</title></rect></svg></div></div></div></div></div></div></div></body></html>
