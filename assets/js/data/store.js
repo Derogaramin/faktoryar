@@ -5,8 +5,9 @@
 import { DEFAULT_SETTINGS } from './defaults.js';
 import { clone, sizeOf, humanSize } from '../utils/helpers.js';
 import { hashPin } from '../utils/sha256.js';
+import { encodeSecret } from '../utils/secret.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 export const STORAGE_KEY = 'faktoryar_db_v1';
 export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
@@ -71,6 +72,7 @@ export function migrate(d) {
   for (const c of COLLECTIONS) if (!out[c] || typeof out[c] !== 'object') out[c] = c === 'logs' || c === 'backups' ? [] : {};
   if (!Array.isArray(out.logs)) out.logs = [];
   migratePinHashes(out);
+  migrateServerSecrets(out);
   return out;
 }
 
@@ -84,6 +86,25 @@ function migratePinHashes(d) {
       delete u.pin;
     }
   }
+}
+
+/**
+ * C-33: حذف گذرواژه متن روشن سرور از تنظیمات
+ * - اگر «ذخیره گذرواژه» روشن بوده، به شکل مبهم‌شده (passwordEnc) منتقل می‌شود
+ * - در غیر این صورت پاک می‌شود
+ * همچنین وضعیت‌های جدید اتصال (net/auth) از روی داده‌های قدیمی ساخته می‌شوند.
+ */
+function migrateServerSecrets(d) {
+  const s = d && d.settings && d.settings.server;
+  if (!s || typeof s !== 'object') return;
+  const seed = (d.meta && d.meta.deviceId) || (s.deviceId || 'local');
+  if (s.password) {
+    if (s.rememberPassword && !s.passwordEnc) s.passwordEnc = encodeSecret(String(s.password), seed);
+    s.password = '';
+  }
+  if (!s.net) s.net = s.status === 'error' ? 'error' : (s.status === 'online' ? 'online' : 'unknown');
+  if (!s.auth) s.auth = s.token ? (s.tokenExp && new Date(s.tokenExp).getTime() < Date.now() ? 'expired' : 'valid') : 'none';
+  if (s.rememberKey === undefined) s.rememberKey = true;
 }
 
 function deepMerge(target, src) {
