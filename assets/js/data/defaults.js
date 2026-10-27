@@ -78,13 +78,25 @@ export const DEFAULT_SETTINGS = {
     enabled: false,
     baseUrl: '',
     apiKey: '',
+    rememberKey: true,
     username: '',
+    password: '',            // ⚠ فقط سازگاری با نسخه‌های قبل — در مهاجرت پاک می‌شود (متن روشن نگهداری نمی‌شود)
+    passwordEnc: '',         // گذرواژه مبهم‌شده برای ورود خودکار (فقط با رضایت کاربر)
+    rememberPassword: false,
     token: '',
+    tokenExp: '',            // زمان انقضای توکن (ISO)
+    role: '',                // نقش کاربر سمت سرور
     autoSync: false,
     intervalMinutes: 15,
     deviceId: '',
     lastSyncAt: null,
-    status: 'off',
+    lastLoginAt: null,
+    lastError: '',
+    lastErrorReason: '',
+    lastErrorAt: null,
+    net: 'unknown',          // دسترس‌پذیری سرور: unknown|online|error
+    auth: 'none',            // وضعیت احراز هویت: none|valid|expired|error
+    status: 'off',           // وضعیت خلاصه (سازگاری با قبل): off|online|syncing|error
   },
   backup: { autoBackup: true, autoBackupHours: 24, remindHours: 168, lastAutoAt: null, keepCount: 5 },
   invoice: { defaultDiscount: 0, defaultVat: null, defaultPaymentMethod: 'cash', noteTemplate: '', termsTemplate: '', showQtyInStock: true },
