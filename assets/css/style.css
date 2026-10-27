@@ -895,6 +895,54 @@ table.items tfoot td { background: var(--table-head); font-weight: 700; padding:
 .sync-dot.syncing { background: var(--warning); animation: blink .8s infinite; }
 @keyframes blink { 50% { opacity: .45; } }
 
+/* ---------- وضعیت اتصال به سرور (C-34) ---------- */
+.sync-dot.auth { background: #f59e0b; box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 22%, transparent); }
+.conn-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: .7rem;
+  background: var(--card-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.cchip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.cchip.online, .cchip.valid, .cchip.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+.cchip.online::before, .cchip.valid::before, .cchip.ok::before { background: var(--success); }
+.cchip.error, .cchip.expired { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.cchip.error::before, .cchip.expired::before { background: var(--danger); }
+.cchip.none, .cchip.unknown { color: var(--warning); }
+.cchip.none::before, .cchip.unknown::before { background: var(--warning); }
+
+/* جعبه خطا با راهنما */
+.err-box { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: var(--radius-sm);
+  background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--danger); font-size: .83rem; line-height: 1.9; }
+.err-box svg { flex: none; margin-top: 3px; }
+.err-box code { background: color-mix(in srgb, var(--danger) 12%, var(--card)); padding: 1px 5px; border-radius: 5px; font-size: .74rem; }
+.err-box .small { color: color-mix(in srgb, var(--danger) 82%, var(--text)); }
+.err-box .mut { color: var(--muted); }
+
+/* مراحل آزمون اتصال */
+.diag-stages { display: grid; gap: 8px; margin-top: 12px; }
+.diag-stage { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--card-2); border: 1px solid var(--border); border-inline-start-width: 3px; }
+.diag-stage .ds-ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .72rem; font-weight: 700; flex: none; background: var(--muted-soft, rgba(120,130,150,.16)); color: var(--muted); }
+.diag-stage b { font-size: .84rem; }
+.diag-stage.ok { border-inline-start-color: var(--success); }
+.diag-stage.ok .ds-ic { background: var(--success-soft); color: var(--success); }
+.diag-stage.fail { border-inline-start-color: var(--danger); background: var(--danger-soft); }
+.diag-stage.fail .ds-ic { background: var(--danger); color: #fff; }
+.diag-stage.skip { opacity: .65; border-inline-start-color: var(--border-2); }
+
+/* نشان وضعیت داخل kv-list */
+.badge-inline { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .72rem; font-weight: 600;
+  background: var(--card-2); border: 1px solid var(--border); color: var(--muted); }
+.badge-inline.valid { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); background: var(--success-soft); }
+.badge-inline.expired, .badge-inline.error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: var(--danger-soft); }
+.badge-inline.none { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); }
+
+@media (max-width: 640px) {
+  .sync-status { flex-wrap: wrap; }
+  .conn-chips { gap: 5px; }
+  .cchip { font-size: .66rem; padding: 2px 7px; }
+}
+
 /* ---------- ۵. واکنش‌گرا ---------- */
 @media (max-width: 1240px) {
   :root { --sidebar-w: 236px; }
