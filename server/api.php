@@ -122,6 +122,33 @@ final class Api
                 self::ok(['keys' => Auth::listApiKeys()]);
                 break;
 
+            // رفع V-15: مدیریت قفل دوره مالی سمت سرور
+            case 'get_fiscal_lock':
+                self::ok([
+                    'lockUntil' => self::getServerSetting('fiscal_lock_until'),
+                    'note' => self::getServerSetting('fiscal_lock_note'),
+                    'setBy' => self::getServerSetting('fiscal_lock_set_by'),
+                    'setAt' => self::getServerSetting('fiscal_lock_set_at'),
+                ]);
+                break;
+
+            case 'set_fiscal_lock':
+                Auth::requireRole(100); // فقط admin
+                $lockUntil = self::str((string)($input['lockUntil'] ?? ''), 20);
+                $note = self::str((string)($input['note'] ?? ''), 500);
+                $sess = Auth::currentUser();
+                $userId = $sess ? (int)$sess['id'] : null;
+                $username = $sess ? (string)$sess['username'] : '';
+                self::setServerSetting('fiscal_lock_until', $lockUntil, $userId);
+                self::setServerSetting('fiscal_lock_note', $note, $userId);
+                self::setServerSetting('fiscal_lock_set_by', $username, $userId);
+                self::setServerSetting('fiscal_lock_set_at', date('c'), $userId);
+                if ($sess) {
+                    Auth::audit($username, 'set_fiscal_lock', $userId, 'settings', ['lockUntil' => $lockUntil, 'note' => $note], true);
+                }
+                self::ok(['ok' => true, 'lockUntil' => $lockUntil, 'note' => $note]);
+                break;
+
             case 'stats':
                 self::ok(self::stats());
                 break;
@@ -225,7 +252,14 @@ final class Api
             self::fail('تعداد تغییرات بیش از حد مجاز است', 413);
         }
 
+        // رفع V-15: بررسی قفل دوره مالی سمت سرور.
+        // اگر قفل تنظیم شده، اسناد با تاریخ قفل‌شده (documents, movements, finance)
+        // رد می‌شوند. این بررسی علاوه بر کنترل کلاینت‌ساید اجرا می‌شود.
+        $fiscalLockUntil = self::getServerSetting('fiscal_lock_until');
+        $fiscalLockEntities = ['documents', 'movements', 'finance', 'journal', 'cheques'];
+
         $applied = 0; $skipped = 0; $conflicts = [];
+        $lockedByPeriod = 0;
         $pdo = Db::pdo();
         $pdo->beginTransaction();
         try {
@@ -238,6 +272,15 @@ final class Api
                 if ($extId === '') { $skipped++; continue; }
                 $op = ($ch['op'] ?? 'upsert') === 'delete' ? 'delete' : 'upsert';
                 $updatedAt = self::str($ch['at'] ?? ($data['updatedAt'] ?? date('c')), 40);
+
+                // رفع V-15: بررسی قفل دوره برای موجودیت‌های حساس
+                if ($fiscalLockUntil !== '' && in_array($entity, $fiscalLockEntities, true) && is_array($data)) {
+                    $docDate = isset($data['date']) ? self::str((string)$data['date'], 20) : '';
+                    if ($docDate !== '' && strcmp($docDate, $fiscalLockUntil) <= 0) {
+                        $lockedByPeriod++;
+                        continue;
+                    }
+                }
 
                 if ($op === 'delete') {
                     Db::run('UPDATE fk_records SET deleted = 1, updated_at = ?, device_id = ? WHERE entity = ? AND ext_id = ?',
@@ -309,8 +352,32 @@ final class Api
             'skipped' => $skipped,
             'conflicts' => $conflicts,
             'changes' => $out,
+            'lockedByPeriod' => $lockedByPeriod,
+            'fiscalLockUntil' => $fiscalLockUntil,
             'serverTime' => date('c'),
         ];
+    }
+
+    /** رفع V-15: خواندن یک تنظیم سرور از fk_settings. */
+    private static function getServerSetting(string $key, string $scope = 'global'): string
+    {
+        try {
+            $row = Db::one('SELECT value FROM fk_settings WHERE scope = ? AND key_name = ? LIMIT 1', [$scope, $key]);
+            return $row ? (string)$row['value'] : '';
+        } catch (Throwable $e) {
+            // جدول ممکن است در نصب قدیمی وجود نداشته باشد
+            return '';
+        }
+    }
+
+    /** رفع V-15: نوشتن یک تنظیم سرور. */
+    private static function setServerSetting(string $key, string $value, ?int $userId = null, string $scope = 'global'): void
+    {
+        Db::run(
+            'INSERT INTO fk_settings (scope, key_name, value, updated_by) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by), updated_at = NOW()',
+            [$scope, $key, $value, $userId]
+        );
     }
 
     /* ================ CRUD ================ */

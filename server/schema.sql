@@ -172,6 +172,35 @@ CREATE TABLE `fk_api_keys` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='کلیدهای API مستقل برای هر کلاینت (ابطال per-client)';
 
+-- ---------------------------------------------------------------------
+-- ۸) تنظیمات سرور — شامل قفل دوره مالی (رفع V-15)
+-- ---------------------------------------------------------------------
+-- در نسخه‌های پیشین، قفل دوره مالی فقط سمت کلاینت بررسی می‌شد
+-- (assets/js/domain/period.js). یک کلاینت مخرب می‌توانست اسناد با تاریخ
+-- قفل‌شده را به سرور push کند و سرور بدون بررسی می‌پذیرفت.
+--
+-- این جدول تنظیمات سرور را ذخیره می‌کند. فعلاً یک ردیف دارد (singleton)
+-- با کلید 'global'. در نسخه‌های بعدی می‌تواند چندشاخه (per-tenant) شود.
+DROP TABLE IF EXISTS `fk_settings`;
+CREATE TABLE `fk_settings` (
+  `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `scope`           VARCHAR(48)  NOT NULL DEFAULT 'global' COMMENT 'دامنه‌ی تنظیمات (مثلاً global یا tenant_xxx)',
+  `key_name`        VARCHAR(64)  NOT NULL COMMENT 'نام تنظیم',
+  `value`           TEXT         NOT NULL COMMENT 'مقدار (JSON یا متن)',
+  `updated_at`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `updated_by`      INT UNSIGNED DEFAULT NULL COMMENT 'fk_users.id',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_scope_key` (`scope`, `key_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='تنظیمات سرور (قفل دوره، نرخ ارز، ...)';
+
+-- ردیف پیش‌فرض برای قفل دوره: خالی = بدون قفل
+INSERT INTO `fk_settings` (`scope`, `key_name`, `value`) VALUES
+  ('global', 'fiscal_lock_until', ''),
+  ('global', 'fiscal_lock_note', ''),
+  ('global', 'fiscal_lock_set_by', ''),
+  ('global', 'fiscal_lock_set_at', '');
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =====================================================================
