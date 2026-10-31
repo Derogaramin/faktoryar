@@ -192,10 +192,18 @@ export function refreshTopbar() {
   const srv = document.getElementById('serverBtn');
   if (srv) {
     const s = syncState();
-    const map = { online: ['shield', 'متصل به سرور'], syncing: ['refresh', 'در حال همگام‌سازی'], error: ['alert', 'خطای اتصال'], off: ['database', 'حالت محلی'] };
+    const map = {
+      online: ['shield', 'متصل به سرور'],
+      syncing: ['refresh', 'در حال همگام‌سازی'],
+      error: ['alert', 'خطای اتصال'],
+      auth: ['lock', 'نیازمند ورود به سرور'],
+      off: ['database', 'حالت محلی'],
+    };
     const [ic, title] = s.enabled ? (map[s.status] || map.off) : map.off;
     srv.innerHTML = icon(ic, 18);
-    srv.title = title + (s.lastSyncAt ? ` — آخرین همگام‌سازی: ${jFormat(new Date(s.lastSyncAt), true)}` : '');
+    srv.title = title
+      + (s.enabled && s.lastError ? ` — ${s.lastError}` : '')
+      + (s.lastSyncAt ? ` — آخرین همگام‌سازی: ${jFormat(new Date(s.lastSyncAt), true)}` : '');
     srv.dataset.status = s.status;
   }
   const chip = document.getElementById('userChip');
@@ -228,13 +236,27 @@ function bindGlobal() {
   document.getElementById('serverBtn')?.addEventListener('click', async () => {
     const s = syncState();
     if (!s.enabled) { notify.info('اتصال به سرور غیرفعال است — از بخش «داده، پشتیبان و سرور» فعال کنید.'); navigate('data'); return; }
+    const AUTH_TEXT = { valid: 'توکن معتبر', expired: 'توکن منقضی شده', none: 'وارد نشده‌اید', error: 'ورود ناموفق' };
     const m = modal({
       title: 'همگام‌سازی با سرور', size: 'sm',
-      content: h('div', { html: `<p>وضعیت: <b>${s.status}</b></p><p>آخرین همگام‌سازی: <b>${s.lastSyncAt ? jFormat(new Date(s.lastSyncAt), true) : '—'}</b></p><p>رکوردهای در انتظار ارسال: <b>${L(s.pending)}</b></p>` }),
+      content: h('div', { html: `
+        <p>وضعیت: <b>${s.status}</b></p>
+        <p>احراز هویت: <span class="badge-inline ${s.auth}">${AUTH_TEXT[s.auth] || s.auth}</span>${s.username ? ` — کاربر <b>${escapeHtml(s.username)}</b>` : ''}</p>
+        <p>آخرین همگام‌سازی: <b>${s.lastSyncAt ? jFormat(new Date(s.lastSyncAt), true) : '—'}</b></p>
+        <p>رکوردهای در انتظار ارسال: <b>${L(s.pending)}</b></p>
+        ${s.lastError ? `<div class="err-box" style="margin-top:8px">${icon('alert', 16)}<div>${escapeHtml(s.lastError)}</div></div>` : ''}` }),
       footer: [
         btn('بستن', { variant: 'ghost', onClick: () => m.close() }),
-        btn('آزمون اتصال', { variant: 'soft', onClick: async () => { const r = await testConnection(); r.ok ? notify.success(`سرور در دسترس — تأخیر ${L(r.latency)} میلی‌ثانیه`) : notify.error(r.error); refreshTopbar(); } }),
-        btn('همگام‌سازی اکنون', { variant: 'primary', icon: 'refresh', onClick: async () => { m.close(); try { const r = await sync(); notify.success(`همگام‌سازی انجام شد: ${L(r.sent)} ارسال، ${L(r.applied)} دریافت`); } catch (e) { notify.error(e.message); } refreshTopbar(); } }),
+        s.auth === 'valid'
+          ? btn('همگام‌سازی اکنون', { variant: 'primary', icon: 'refresh', onClick: async () => { m.close(); try { const r = await sync(); notify.success(`همگام‌سازی انجام شد: ${L(r.sent)} ارسال، ${L(r.applied)} دریافت`); } catch (e) { notify.error(e.message); } refreshTopbar(); } })
+          : btn('ورود به سرور', { variant: 'primary', icon: 'lock', onClick: () => { m.close(); notify.info('در بخش «داده، پشتیبان و سرور ← اتصال به سرور» وارد شوید.'); navigate('data', { tab: 'server' }); } }),
+        btn('آزمون کامل اتصال', { variant: 'soft', onClick: async () => {
+          const r = await testConnection();
+          const failStage = (r.stages || []).find(x => !x.ok);
+          r.ok ? notify.success(`اتصال و احراز هویت برقرار — تأخیر ${L(r.latency)} میلی‌ثانیه`)
+               : notify.error(failStage ? `${failStage.label}: ${failStage.detail}` : r.error);
+          refreshTopbar();
+        } }),
       ],
     });
   });
