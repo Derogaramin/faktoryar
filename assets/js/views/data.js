@@ -2,8 +2,8 @@
  * فاکتوریار — مدیریت داده: پشتیبان‌گیری، بازیابی، ورود/خروج، داده نمونه و اتصال سرور
  */
 import { h, icon, escapeHtml } from '../utils/dom.js';
-import { settings, setSettings, log, resetAll, importAll } from '../data/db.js';
-import { storageInfo, listInternalBackups, restoreInternalBackup, pushInternalBackup, exportInternalBackup } from '../data/store.js';
+import { settings, setSettings, log, resetAll, importAll, query } from '../data/db.js';
+import { storageInfo, listInternalBackups, restoreInternalBackup, pushInternalBackup, exportInternalBackup, setPrefs } from '../data/store.js';
 import { toNumber } from '../utils/numbers.js';
 import { jFormat } from '../utils/jalaali.js';
 import { pageHeader, card, btn, notify, tabs, confirmDialog, modal, formBuilder, dataTable, emptyState, statGrid, kpi, L } from '../ui/components.js';
@@ -16,6 +16,7 @@ const E = escapeHtml;
 
 export default async function dataView(params = {}) {
   let active = params.tab || 'local';
+  let lastDiag = null;          // نتیجه آخرین «آزمون کامل اتصال» (پس از render() هم نگه داشته می‌شود)
   const page = h('div.page');
 
   page.appendChild(pageHeader('داده، پشتیبان و سرور', {
@@ -330,48 +331,194 @@ export default async function dataView(params = {}) {
     const wrap = h('div.stack');
     const c = settings().server;
     const s = srv.syncState();
+    const t = s.token;
+
+    /* ---------- کارت وضعیت ---------- */
+    const STATUS_TEXT = {
+      online: 'متصل به سرور', syncing: 'در حال همگام‌سازی…', error: 'خطا در اتصال',
+      auth: 'نیازمند ورود به سرور', off: 'غیرفعال — حالت کاملاً محلی',
+    };
+    const AUTH_TEXT = { valid: 'توکن معتبر', expired: 'توکن منقضی شده', none: 'وارد نشده‌اید', error: 'ورود ناموفق' };
+    const NET_TEXT = { online: 'در دسترس', error: 'بدون پاسخ', unknown: 'بررسی نشده' };
 
     const statusEl = h('div.sync-status', {
       html: `<span class="sync-dot ${E(s.status)}"></span>
         <div style="flex:1">
-          <b>${{ online: 'متصل به سرور', syncing: 'در حال همگام‌سازی…', error: 'خطا در اتصال', off: 'غیرفعال — حالت کاملاً محلی' }[s.status] || 'نامشخص'}</b>
-          <div class="small mut">${s.enabled ? E(s.baseUrl) : 'برای همگام‌سازی چنددستگاهی و پشتیبان ابری، سرور PHP را پیکربندی کنید.'}</div>
+          <b>${E(STATUS_TEXT[s.status] || 'نامشخص')}</b>
+          <div class="small mut">${s.enabled ? E(s.baseUrl || '— بدون آدرس —') : 'برای همگام‌سازی چنددستگاهی و پشتیبان ابری، سرور PHP را پیکربندی کنید.'}</div>
+          <div class="conn-chips">
+            <span class="cchip ${E(s.net)}" title="دسترس‌پذیری سرور (ping)">شبکه: ${E(NET_TEXT[s.net] || s.net)}</span>
+            <span class="cchip ${E(s.auth)}" title="وضعیت توکن نشست">احراز هویت: ${E(AUTH_TEXT[s.auth] || s.auth)}</span>
+            <span class="cchip ${s.lastSyncAt ? 'ok' : ''}" title="آخرین همگام‌سازی موفق">همگام‌سازی: ${s.lastSyncAt ? L(jFormat(new Date(s.lastSyncAt), true)) : 'انجام نشده'}</span>
+            ${t.expiresAt ? `<span class="cchip" title="انقضای توکن">اعتبار توکن تا: ${L(jFormat(new Date(t.expiresAt), true))}</span>` : ''}
+          </div>
         </div>
-        <div class="small mut">${s.lastSyncAt ? 'آخرین همگام‌سازی: ' + L(jFormat(new Date(s.lastSyncAt), true)) : 'هنوز همگام‌سازی نشده'}</div>`,
+        <div class="small mut" style="text-align:left">
+          ${s.username ? `<div>کاربر سرور: <b>${E(s.username)}</b></div><div>نقش: ${E(s.role || '—')}</div>` : '<div>کاربری وارد نشده</div>'}
+          <div>${L(s.pending)} رکورد در انتظار ارسال</div>
+        </div>`,
     });
 
-    const fb = formBuilder([
-      { name: 'enabled', label: 'فعال‌سازی اتصال به سرور', type: 'switch', onLabel: 'فعال' },
-      { name: 'baseUrl', label: 'آدرس پوشه سرور', full: true, placeholder: 'https://example.com/faktoryar/server', hint: 'مسیری که فایل‌های پوشه <code>server/</code> در آن قرار دارند (بدون api.php)' },
-      { name: 'apiKey', label: 'کلید API', full: true, hint: 'مقدار <code>API_KEY</code> در فایل <code>server/config.php</code>', placeholder: 'یک کلید طولانی و تصادفی' },
-      { name: 'rememberKey', label: 'ذخیره کلید روی این دستگاه', type: 'switch', onLabel: 'ذخیره شود', hint: 'غیرفعال = کلید فقط در حافظه نشست جاری می‌ماند (امن‌تر)' },
-      { name: 'username', label: 'نام کاربری' },
-      { name: 'password', label: 'گذرواژه', type: 'password', autocomplete: 'new-password' },
-      { name: 'autoSync', label: 'همگام‌سازی خودکار', type: 'switch', onLabel: 'فعال' },
-      { name: 'intervalMinutes', label: 'فاصله همگام‌سازی (دقیقه)', type: 'number', localized: false },
-    ], { ...c, password: '', rememberKey: c.rememberKey !== false, intervalMinutes: toNumber(c.intervalMinutes) || 15 }, { columns: 2 });
+    const isAuthErr = /وارد|توکن|احراز هویت/.test(s.lastError || '');
+    const errBox = s.lastError
+      ? h('div.err-box', { html: `${icon('alert', 17)}<div><b>آخرین خطا:</b> ${E(s.lastError)}
+          ${s.lastErrorAt ? `<div class="small mut">${L(jFormat(new Date(s.lastErrorAt), true))}</div>` : ''}
+          ${isAuthErr ? `<div class="small" style="margin-top:6px">راهنما: همگام‌سازی و پشتیبان ابری <b>نیاز به ورود</b> دارند. نام کاربری و گذرواژه سرور را در بخش «پیکربندی سرور» وارد کنید و «ورود به سرور» را بزنید.
+            <br>کاربران سرور در جدول <code>fk_users</code> (با <code>server/install.php</code>) ساخته می‌شوند و از کاربران محلی سامانه جدا هستند.
+            <br>اگر ورود موفق بود ولی همگام‌سازی هنوز «توکن معتبر نیست» می‌دهد، <code>server/check.php</code> را باز کنید: احتمالاً هدر <code>Authorization</code> توسط هاست حذف می‌شود.</div>` : ''}
+          ${/کلید API/.test(s.lastError || '') ? '<div class="small" style="margin-top:6px">راهنما: مقدار <code>API_KEY</code> در <code>server/config.php</code> باید دقیقاً با «کلید API» در این فرم یکی باشد.</div>' : ''}
+          ${/CORS|شبکه|بسترار/.test(s.lastError || '') ? '<div class="small" style="margin-top:6px">راهنما: اگر سامانه را با <code>file://</code> باز کرده‌اید، از <code>tools/serve.py</code> استفاده کنید؛ همچنین <code>ALLOWED_ORIGINS</code> در <code>config.php</code> را بررسی کنید.</div>' : ''}</div>` })
+      : null;
 
+    const diagBox = h('div#srv-diag');
+    if (lastDiag && Array.isArray(lastDiag.stages) && lastDiag.stages.length) {
+      diagBox.innerHTML = `<div class="diag-stages">${lastDiag.stages.map(st => `
+        <div class="diag-stage ${st.ok ? 'ok' : (st.skipped ? 'skip' : 'fail')}">
+          <span class="ds-ic">${st.ok ? '✓' : (st.skipped ? '–' : '✗')}</span>
+          <div><b>${E(st.label)}</b><div class="small mut">${E(st.detail || '')}</div></div>
+        </div>`).join('')}</div>`;
+    }
     const logBox = h('div', { style: 'margin-top:12px;max-height:190px;overflow:auto;font-size:.78rem' });
-
     function push(msg, kind = '') {
       logBox.insertAdjacentHTML('afterbegin', `<div class="log-item"><span class="li-time">${L(new Date().toLocaleTimeString('fa-IR'))}</span><span ${kind ? `style="color:var(--${kind})"` : ''}>${msg}</span></div>`);
     }
+    function renderStages(stages) {
+      if (!stages || !stages.length) { diagBox.innerHTML = ''; return; }
+      diagBox.innerHTML = `<div class="diag-stages">${stages.map(st => `
+        <div class="diag-stage ${st.ok ? 'ok' : (st.skipped ? 'skip' : 'fail')}">
+          <span class="ds-ic">${st.ok ? '✓' : (st.skipped ? '–' : '✗')}</span>
+          <div><b>${E(st.label)}</b><div class="small mut">${E(st.detail || '')}</div></div>
+        </div>`).join('')}</div>`;
+    }
 
-    wrap.appendChild(card('وضعیت اتصال', statusEl, {
+    /* ---------- عملیات‌ها ---------- */
+    async function doTest() {
+      push('در حال آزمون کامل اتصال (دسترسی ← کلید API ← ورود)…');
+      diagBox.innerHTML = '<div class="empty-sm">در حال آزمون…</div>';
+      const r = await srv.testConnection();
+      lastDiag = r;
+      renderStages(r.stages);
+      if (r.ok) {
+        push(`✓ اتصال کامل برقرار است — تأخیر ${L(r.latency)}ms`, 'success');
+        notify.success('اتصال و احراز هویت موفق بود');
+      } else {
+        push('✗ ' + E(r.error), 'danger');
+        notify.error(r.error || 'آزمون اتصال ناموفق بود');
+      }
+      render();
+    }
+
+    async function doLogin() {
+      const v = fb.getValues();
+      const user = String(v.username || '').trim();
+      const pass = String(v.password || '');
+      if (!user) { notify.error('نام کاربری سرور را وارد کنید'); return; }
+      if (!pass && !srv.hasSavedPassword()) { notify.error('گذرواژه سرور را وارد کنید'); return; }
+      try {
+        push('در حال ورود به سرور…');
+        srv.saveConfig(v);                                  // ابتدا پیکربندی ذخیره می‌شود
+        const data = await srv.login(user, pass || (srv.credentials() || {}).password || '');
+        push(`✓ ورود موفق — کاربر ${E((data.user && data.user.name) || user)} با نقش ${E((data.user && data.user.role) || '?')}`, 'success');
+        notify.success('ورود به سرور موفق بود — اکنون می‌توانید همگام‌سازی کنید');
+      } catch (e) {
+        push('✗ ' + E(e.message), 'danger');
+        notify.error(e.message);
+      }
+      render();
+    }
+
+    async function doLogout() {
+      const ok = await confirmDialog({ title: 'خروج از سرور', message: 'توکن نشست باطل می‌شود و تا ورود دوباره، همگام‌سازی ممکن نیست. گذرواژه ذخیره‌شده نیز پاک شود؟', danger: true, confirmText: 'خروج و پاک‌کردن گذرواژه', cancelText: 'فقط خروج' });
+      await srv.logout({ clearPassword: ok });
+      srv.stopAutoSync();
+      push(ok ? '✓ از سرور خارج شدید و گذرواژه ذخیره‌شده پاک شد' : '✓ از سرور خارج شدید', 'warning');
+      notify.info('از سرور خارج شدید');
+      render();
+    }
+
+    async function doSync(full) {
+      try {
+        push(full ? 'در حال همگام‌سازی کامل…' : 'در حال همگام‌سازی…');
+        const r = await srv.sync({ full });
+        push(`✓ همگام‌سازی انجام شد — ${L(r.sent)} رکورد ارسال، ${L(r.applied)} رکورد دریافت شد${r.conflicts && r.conflicts.length ? ` — ${L(r.conflicts.length)} تعارض` : ''}`, 'success');
+        notify.success('همگام‌سازی انجام شد');
+        if (r.conflicts && r.conflicts.length) showConflicts(r.conflicts);
+        srv.startAutoSync();
+      } catch (e) {
+        push('✗ ' + E(e.message), 'danger');
+        notify.error(e.message);
+        if (srv.isAuthError(e)) lastDiag = null;
+      }
+      render();
+    }
+
+    /* ---------- فرم پیکربندی ---------- */
+    const hasSaved = srv.hasSavedPassword();
+    const fb = formBuilder([
+      { name: 'enabled', label: 'فعال‌سازی اتصال به سرور', type: 'switch', onLabel: 'فعال' },
+      { name: 'autoSync', label: 'همگام‌سازی خودکار', type: 'switch', onLabel: 'فعال' },
+      { name: 'baseUrl', label: 'آدرس پوشه سرور', full: true, placeholder: 'https://example.com/faktoryar/server', hint: 'مسیری که فایل‌های پوشه <code>server/</code> در آن قرار دارند (بدون api.php)' },
+      { name: 'apiKey', label: 'کلید API', full: true, hint: 'مقدار <code>API_KEY</code> در فایل <code>server/config.php</code>', placeholder: c.rememberKey === false && !c.apiKey ? 'در این نشست وارد کنید (ذخیره نمی‌شود)' : 'یک کلید طولانی و تصادفی' },
+      { name: 'rememberKey', label: 'ذخیره کلید روی این دستگاه', type: 'switch', onLabel: 'ذخیره شود', hint: 'غیرفعال = کلید فقط در حافظه نشست جاری می‌ماند (امن‌تر)' },
+      { name: 'intervalMinutes', label: 'فاصله همگام‌سازی (دقیقه)', type: 'number', localized: false },
+      { name: 'username', label: 'نام کاربری سرور', hint: 'کاربر جدول <code>fk_users</code> — ساخته‌شده با <code>install.php</code>' },
+      {
+        name: 'password', label: 'گذرواژه سرور', type: 'password', autocomplete: 'new-password',
+        placeholder: hasSaved ? '••••••••  (ذخیره شده — برای تغییر، مقدار جدید بنویسید)' : 'گذرواژه کاربر سرور',
+        hint: hasSaved ? 'خالی گذاشتن = گذرواژه ذخیره‌شده تغییر نمی‌کند.' : 'برای همگام‌سازی باید وارد سرور شوید؛ گذرواژه فقط با روشن‌کردن گزینه زیر ذخیره می‌شود.',
+      },
+      { name: 'rememberPassword', label: 'ذخیره گذرواژه برای ورود خودکار', type: 'switch', onLabel: 'ذخیره شود', hint: '⚠ گذرواژه به‌شکل مبهم‌شده (نه رمزنگاری‌شده) در حافظه مرورگر می‌ماند. در دستگاه‌های مشترک خاموش نگه دارید.' },
+    ], {
+      ...c,
+      password: '',                                  // هرگز مقدار ذخیره‌شده در فیلد نمایش داده نمی‌شود
+      rememberKey: c.rememberKey !== false,
+      rememberPassword: !!c.rememberPassword,
+      intervalMinutes: toNumber(c.intervalMinutes) || 15,
+    }, { columns: 2 });
+
+    function saveCfg() {
+      const r = srv.saveConfig(fb.getValues());
+      r.warnings.forEach(w => push('⚠ ' + E(w), 'warning'));
+      return r;
+    }
+
+    /* ---------- کارت‌ها ---------- */
+    wrap.appendChild(card('وضعیت اتصال', h('div.stack', {}, [statusEl, errBox, diagBox]), {
       actions: [
-        btn('آزمون اتصال', { icon: 'shield', variant: 'soft', onClick: async () => { saveCfg(); push('در حال آزمون اتصال…'); const r = await srv.testConnection(); if (r.ok) { push(`✓ سرور پاسخ داد — نسخه ${r.info.version || '?'} ، تأخیر ${L(r.latency)}ms`, 'success'); notify.success('اتصال برقرار است'); } else { push('✗ ' + E(r.error), 'danger'); notify.error(r.error); } render(); } }),
-        btn('ورود (دریافت توکن)', { icon: 'lock', variant: 'outline', onClick: async () => { saveCfg(); const c2 = settings().server; if (!c2.username) { notify.error('نام کاربری را وارد کنید'); return; } try { push('در حال ورود…'); await srv.login(c2.username, document.querySelector('input[type=password]')?.value || ''); push('✓ ورود موفق — توکن دریافت شد', 'success'); notify.success('ورود موفق'); } catch (e) { push('✗ ' + E(e.message), 'danger'); notify.error(e.message); } render(); } }),
+        btn('آزمون کامل اتصال', { icon: 'shield', variant: 'soft', onClick: doTest }),
+        btn('همگام‌سازی اکنون', { icon: 'refresh', variant: 'primary', onClick: async () => { saveCfg(); await doSync(false); } }),
+        btn('همگام‌سازی کامل', { icon: 'database', variant: 'ghost', onClick: async () => { saveCfg(); await doSync(true); } }),
+      ],
+    }));
+
+    wrap.appendChild(card('نشست سرور (احراز هویت)', h('div', {}, [
+      h('div.tip-box', { html: `${icon('info', 17)}<div>همگام‌سازی، پشتیبان ابری و نوشتن روی سرور <b>نیاز به ورود</b> دارند؛ «آزمون اتصال» به‌تنهایی فقط دسترس‌پذیری را بررسی می‌کند.
+        اگر گذرواژه را ذخیره کنید، ورود به‌صورت خودکار و پس از هر انقضای توکن انجام می‌شود.</div>`, style: 'margin-bottom:12px' }),
+      h('div.kv-list', {}, [
+        h('div.kv-item', { html: `<span>وضعیت توکن</span><b class="badge-inline ${E(s.auth)}">${E(AUTH_TEXT[s.auth] || s.auth)}</b>` }),
+        h('div.kv-item', { html: `<span>کاربر سرور</span><b>${E(s.username || '—')}</b>` }),
+        h('div.kv-item', { html: `<span>نقش</span><b>${E(s.role || '—')}</b>` }),
+        h('div.kv-item', { html: `<span>انقضای توکن</span><b>${t.expiresAt ? L(jFormat(new Date(t.expiresAt), true)) : '—'}</b>` }),
+        h('div.kv-item', { html: `<span>آخرین ورود</span><b>${s.lastLoginAt ? L(jFormat(new Date(s.lastLoginAt), true)) : '—'}</b>` }),
+        h('div.kv-item', { html: `<span>گذرواژه ذخیره‌شده</span><b>${hasSaved ? 'بله (مبهم‌شده)' : 'خیر'}</b>` }),
+      ]),
+    ]), {
+      actions: [
+        btn('ورود به سرور', { icon: 'lock', variant: 'primary', onClick: doLogin }),
+        btn('خروج', { icon: 'logout', variant: 'ghost', onClick: doLogout }),
       ],
     }));
 
     wrap.appendChild(card('پیکربندی سرور', h('div', {}, [
-      h('div.tip-box', { html: `${icon('info', 17)}<div>راهنمای نصب سمت سرور در فایل <code>docs/INSTALL_SERVER.md</code> و <code>docs/API.md</code> آمده است. پوشه <code>server/</code> را روی هاست خود بارگذاری کنید، پایگاه داده را با <code>server/schema.sql</code> بسازید و کلید API را در <code>config.php</code> تنظیم کنید.</div>`, style: 'margin-bottom:14px' }),
+      h('div.tip-box', { html: `${icon('info', 17)}<div>راهنمای نصب سمت سرور در <code>docs/INSTALL_SERVER.md</code> و <code>docs/API.md</code> آمده است.
+        پوشه <code>server/</code> را بارگذاری کنید، پایگاه داده را با <code>server/schema.sql</code> بسازید، <code>API_KEY</code> و <code>TOKEN_SECRET</code> را در <code>config.php</code> تنظیم کنید
+        و سپس <code>server/check.php</code> را در مرورگر باز کنید تا سلامت پیکربندی را ببینید.</div>`, style: 'margin-bottom:14px' }),
       fb.root, logBox,
     ]), {
       actions: [
-        btn('ذخیره پیکربندی', { icon: 'save', variant: 'primary', onClick: () => { saveCfg(); notify.success('پیکربندی ذخیره شد'); render(); } }),
-        btn('همگام‌سازی اکنون', { icon: 'refresh', variant: 'soft', onClick: async () => { saveCfg(); await doSync(false); } }),
-        btn('همگام‌سازی کامل', { icon: 'database', variant: 'ghost', onClick: async () => { saveCfg(); await doSync(true); } }),
+        btn('ذخیره پیکربندی', { icon: 'save', variant: 'primary', onClick: () => { const r = saveCfg(); notify.success(r.passwordChanged ? 'پیکربندی ذخیره شد — برای اعمال گذرواژه جدید «ورود به سرور» را بزنید' : 'پیکربندی ذخیره شد (گذرواژه ذخیره‌شده تغییر نکرد)'); render(); } }),
+        btn('آزمون اتصال', { icon: 'shield', variant: 'soft', onClick: async () => { saveCfg(); await doTest(); } }),
+        btn('ورود (دریافت توکن)', { icon: 'lock', variant: 'outline', onClick: doLogin }),
       ],
     }));
 
@@ -382,7 +529,7 @@ export default async function dataView(params = {}) {
         box.innerHTML = '<div class="empty-sm">در حال دریافت…</div>';
         try {
           const r = await srv.serverStats();
-          const c = r.counts || {};
+          const c2 = r.counts || {};
           box.innerHTML = `<div class="kv-list">${[
             ['جمع رکوردها', L(r.records || 0)],
             ['تعداد پشتیبان‌ها', L(r.backups || 0)],
@@ -391,7 +538,7 @@ export default async function dataView(params = {}) {
             ['آخرین همگام‌سازی', r.lastSync ? L(r.lastSync) : '—'],
           ].map(([k, v]) => `<div class="kv-item"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
           <div style="margin-top:12px"><table class="dt"><thead><tr><th class="l">موجودیت</th><th class="c">تعداد</th></tr></thead><tbody>
-          ${Object.entries(c).map(([k, v]) => `<tr><td class="l"><code>${E(k)}</code></td><td class="c num">${L(v)}</td></tr>`).join('')}
+          ${Object.entries(c2).map(([k, v]) => `<tr><td class="l"><code>${E(k)}</code></td><td class="c num">${L(v)}</td></tr>`).join('')}
           </tbody></table></div>`;
         } catch (e) { box.innerHTML = `<div class="empty-sm" style="color:var(--danger)">${E(e.message)}</div>`; }
       } })],
@@ -399,24 +546,13 @@ export default async function dataView(params = {}) {
     wrap.appendChild(statsCard);
 
     wrap.appendChild(card('پشتیبان‌گیری ابری', h('div.doc-content', {
-      html: '<p>می‌توانید یک نسخه کامل از داده‌ها را روی سرور ذخیره و در صورت نیاز بازیابی کنید. این کار مستقل از همگام‌سازی افزایشی است.</p>',
+      html: '<p>می‌توانید یک نسخه کامل از داده‌ها را روی سرور ذخیره و در صورت نیاز بازیابی کنید. این کار مستقل از همگام‌سازی افزایشی است و <b>نیاز به ورود</b> دارد.</p>',
     }), {
       actions: [
         btn('ارسال پشتیبان به سرور', { icon: 'upload', variant: 'primary', onClick: async () => { try { push('در حال ارسال پشتیبان…'); const r = await srv.pushBackup('ارسال از رابط کاربری'); push('✓ پشتیبان روی سرور ذخیره شد (شناسه: ' + E(r.id || '—') + ')', 'success'); notify.success('پشتیبان ارسال شد'); } catch (e) { push('✗ ' + E(e.message), 'danger'); notify.error(e.message); } } }),
         btn('بازیابی از سرور', { icon: 'download', variant: 'danger', onClick: async () => { const ok = await confirmDialog({ title: 'بازیابی از سرور', message: 'داده‌های محلی با آخرین پشتیبان سرور <b>جایگزین</b> می‌شود. ادامه؟', danger: true, confirmText: 'بازیابی' }); if (!ok) return; try { push('در حال دریافت پشتیبان…'); const r = await srv.pullBackup(); push(r ? '✓ داده‌ها بازیابی شد' : '✗ پشتیبانی یافت نشد', r ? 'success' : 'danger'); if (r) { notify.success('بازیابی شد'); setTimeout(() => location.reload(), 900); } } catch (e) { push('✗ ' + E(e.message), 'danger'); notify.error(e.message); } } }),
       ],
     }));
-
-    function saveCfg() {
-      const v = fb.getValues();
-      const remember = v.rememberKey !== false;
-      const key = String(v.apiKey || '').trim();
-      // C-18: در حالت «ذخیره نکن»، کلید فقط در حافظه نشست نگه داشته می‌شود
-      srv.setSessionApiKey(remember ? null : key);
-      setSettings({ server: { ...settings().server, enabled: !!v.enabled, baseUrl: String(v.baseUrl || '').trim().replace(/\/+$/, ''), apiKey: remember ? key : '', rememberKey: remember, username: v.username, autoSync: !!v.autoSync, intervalMinutes: toNumber(v.intervalMinutes) || 15 } });
-      if (v.password) setSettings({ server: { password: v.password } });
-      log('ویرایش پیکربندی سرور', 'settings', '', v.baseUrl);
-    }
 
     function showConflicts(conflicts) {
       setPrefs({ lastConflicts: conflicts });
@@ -445,22 +581,12 @@ export default async function dataView(params = {}) {
         const b = e.target.closest('[data-cf]');
         if (!b) return;
         const cf = conflicts[+b.dataset.cf];
-        await srv.resolveConflict(cf, b.dataset.mode);
-        b.closest('tr').remove();
-        notify.success('تعارض حل شد');
+        try {
+          await srv.resolveConflict(cf, b.dataset.mode);
+          b.closest('tr').remove();
+          notify.success('تعارض حل شد');
+        } catch (err) { notify.error(err.message); }
       });
-    }
-
-    async function doSync(full) {
-      try {
-        push(full ? 'در حال همگام‌سازی کامل…' : 'در حال همگام‌سازی…');
-        const r = await srv.sync({ full });
-        push(`✓ همگام‌سازی انجام شد — ${L(r.sent)} رکورد ارسال، ${L(r.applied)} رکورد دریافت شد${r.conflicts && r.conflicts.length ? ` — ${L(r.conflicts.length)} تعارض` : ''}`, 'success');
-        notify.success('همگام‌سازی انجام شد');
-        if (r.conflicts && r.conflicts.length) showConflicts(r.conflicts);
-        srv.startAutoSync();
-      } catch (e) { push('✗ ' + E(e.message), 'danger'); notify.error(e.message); }
-      render();
     }
 
     return wrap;
