@@ -40,7 +40,11 @@ final class Api
             case 'login':
                 $u = $input['username'] ?? '';
                 $p = $input['password'] ?? '';
-                self::ok(Auth::login(is_string($u) ? $u : '', is_string($p) ? $p : ''));
+                // پشتیبان: اگر توکن در بدنه نبود، از query هم خوانده شود
+                $res = Auth::login(is_string($u) ? $u : '', is_string($p) ? $p : '');
+                $res['ttlSeconds'] = TOKEN_TTL;
+                $res['serverTime'] = date('c');
+                self::ok($res);
                 break;
 
             case 'logout':
@@ -49,7 +53,25 @@ final class Api
                 break;
 
             case 'me':
-                self::ok(['user' => Auth::currentUser()]);
+                // همیشه 200؛ وضعیت توکن در بدنه گزارش می‌شود تا کلاینت بتواند تصمیم بگیرد
+                $session = Auth::sessionInfo();
+                self::ok([
+                    'user' => $session['valid'] ? Auth::currentUser() : null,
+                    'session' => $session,
+                    'serverTime' => date('c'),
+                ]);
+                break;
+
+            case 'verify':
+                // بررسی سلامت پیکربندی: کلید API پذیرفته شده (چون تا اینجا رسیده‌ایم)،
+                // وضعیت توکن و سلامت پایگاه داده گزارش می‌شود.
+                self::ok([
+                    'apiKey' => true,
+                    'session' => Auth::sessionInfo(),
+                    'db' => self::dbCheck(),
+                    'serverTime' => date('c'),
+                    'appVersion' => APP_VERSION,
+                ]);
                 break;
 
             case 'stats':
@@ -381,17 +403,29 @@ final class Api
         exit;
     }
 
-    public static function fail(string $message, int $code = 400): never
+    /**
+     * پاسخ خطا با «دلیل» ماشینی تا کلاینت بتواند دقیقاً درست عمل کند
+     * (مثلاً reason=expired_token → ورود خودکار دوباره)
+     */
+    public static function fail(string $message, int $code = 400, string $reason = ''): never
     {
         http_response_code($code);
-        echo json_encode(['ok' => false, 'error' => $message, 'code' => $code], JSON_UNESCAPED_UNICODE);
+        $body = ['ok' => false, 'error' => $message, 'code' => $code];
+        if ($reason !== '') {
+            $body['reason'] = $reason;
+        }
+        echo json_encode($body, JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    private static function readJson(): array
+    public static function readJson(): array
     {
+        if (isset($GLOBALS['FK_INPUT']) && is_array($GLOBALS['FK_INPUT'])) {
+            return $GLOBALS['FK_INPUT'];
+        }
         $raw = file_get_contents('php://input') ?: '';
         if ($raw === '') {
+            $GLOBALS['FK_INPUT'] = [];
             return [];
         }
         if (strlen($raw) > MAX_BODY_BYTES) {
@@ -400,8 +434,10 @@ final class Api
         $data = json_decode($raw, true);
         if (!is_array($data)) {
             // شاید بدنه خالی یا نامعتبر — برای درخواست‌های GET خطا ندهیم
+            $GLOBALS['FK_INPUT'] = [];
             return [];
         }
+        $GLOBALS['FK_INPUT'] = $data;
         return $data;
     }
 
@@ -425,7 +461,7 @@ final class Api
             header('Vary: Origin');
         }
         header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key, X-Device-Id');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key, X-Auth-Token, X-Device-Id');
         header('Access-Control-Max-Age: 86400');
         header('Content-Type: application/json; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
