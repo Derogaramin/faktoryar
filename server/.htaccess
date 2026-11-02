@@ -33,6 +33,29 @@ DirectoryIndex api.php index.php
 </IfModule>
 
 # ---------------------------------------------------------------------
+# ⚠ حیاتی: عبور هدر Authorization به PHP (رفع خطای «توکن معتبر نیست»)
+# در حالت‌های CGI / FastCGI / LiteSpeed این هدر به‌صورت پیش‌فرض دور ریخته
+# می‌شود و در نتیجه $_SERVER['HTTP_AUTHORIZATION'] خالی است.
+# ---------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .+
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
+<IfModule mod_setenvif.c>
+    SetEnvIfNoCase Authorization "(.*)" HTTP_AUTHORIZATION=$1
+    SetEnvIfNoCase X-Api-Key "(.*)" HTTP_X_API_KEY=$1
+    SetEnvIfNoCase X-Auth-Token "(.*)" HTTP_X_AUTH_TOKEN=$1
+    SetEnvIfNoCase X-Device-Id "(.*)" HTTP_X_DEVICE_ID=$1
+</IfModule>
+
+# برای PHP-FPM در بعضی هاست‌ها این خط نیز لازم است:
+<IfModule mod_proxy_fcgi.c>
+    ProxyFCGIBackendType GENERIC
+</IfModule>
+
+# ---------------------------------------------------------------------
 # فشرده‌سازی پاسخ‌ها
 # ---------------------------------------------------------------------
 <IfModule mod_deflate.c>
