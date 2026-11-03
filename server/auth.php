@@ -13,16 +13,46 @@ final class Auth
     /* ---------- کلید API ---------- */
     public static function checkApiKey(): void
     {
-        $sent = $_SERVER['HTTP_X_API_KEY'] ?? '';
-        if ($sent === '' && function_exists('getallheaders')) {
-            $headers = getallheaders();
-            foreach ([$headers['X-Api-Key'] ?? '', $headers['x-api-key'] ?? ''] as $h) {
-                if ($h !== '') { $sent = $h; break; }
+        $sent = self::header('X-API-Key');
+        if ($sent === '') {
+            Api::fail('کلید API ارسال نشده است', 401, 'no_api_key');
+        }
+        if (!hash_equals(API_KEY, $sent)) {
+            Api::fail('کلید API نامعتبر است', 401, 'bad_api_key');
+        }
+    }
+
+    /**
+     * خواندن یک هدر به‌شکل پایدار بین Apache/Nginx/LiteSpeed/CGI/FastCGI
+     * (رفع C-32: در بعضی هاست‌ها هدر Authorization دور ریخته می‌شود)
+     */
+    public static function header(string $name): string
+    {
+        $key = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
+        foreach ([$key, 'REDIRECT_' . $key] as $k) {
+            $v = $_SERVER[$k] ?? '';
+            if (is_string($v) && $v !== '') {
+                return trim($v);
             }
         }
-        if (!is_string($sent) || !hash_equals(API_KEY, trim($sent))) {
-            Api::fail('کلید API نامعتبر یا ارسال نشده است', 401);
+        if (function_exists('getallheaders')) {
+            $headers = @getallheaders();
+            if (is_array($headers)) {
+                foreach ($headers as $hk => $hv) {
+                    if (strcasecmp($hk, $name) === 0 && is_string($hv) && $hv !== '') {
+                        return trim($hv);
+                    }
+                }
+            }
         }
+        // برخی پیکربندی‌ها هدر را با نام جایگزین منتقل می‌کنند
+        if (strcasecmp($name, 'Authorization') === 0) {
+            $alt = $_SERVER['HTTP_X_AUTH_TOKEN'] ?? '';
+            if (is_string($alt) && $alt !== '') {
+                return 'Bearer ' . trim($alt);
+            }
+        }
+        return '';
     }
 
     /* ---------- ورود ---------- */
@@ -79,50 +109,108 @@ final class Auth
         $sig = hash_hmac('sha256', $payload, TOKEN_SECRET);
         $token = $payload . '.' . $sig;
         Db::run(
-            'INSERT INTO fk_tokens (token_hash, user_id, expires_at, created_at) VALUES (?, ?, FROM_UNIXTIME(?), NOW())',
-            [hash('sha256', $token), $userId, $expires]
+            'INSERT INTO fk_tokens (token_hash, user_id, expires_at, created_at, last_ip) VALUES (?, ?, FROM_UNIXTIME(?), NOW(), ?)',
+            [hash('sha256', $token), $userId, $expires, substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)]
         );
+        // پاک‌سازی توکن‌های منقضی (سبک و بدون نیاز به کرون)
+        Db::run('DELETE FROM fk_tokens WHERE expires_at < NOW()');
         return $token;
     }
 
-    public static function parseToken(?string $token): ?array
+    /** استخراج توکن از همه مسیرهای ممکن: Authorization، X-Auth-Token، ?token=، بدنه POST */
+    public static function bearerToken(): string
     {
-        if (!$token || substr_count($token, '.') !== 1) {
-            return null;
+        $header = self::header('Authorization');
+        if ($header !== '' && preg_match('/^Bearer\s+(.+)$/i', $header, $m)) {
+            return trim($m[1]);
+        }
+        $alt = self::header('X-Auth-Token');
+        if ($alt !== '') {
+            return $alt;
+        }
+        // آخرین راه نجات: پارامتر پرس‌وجو (برای هاست‌هایی که هیچ هدر سفارشی را عبور نمی‌دهند)
+        $q = $_GET['token'] ?? '';
+        if (is_string($q) && $q !== '') {
+            // در query string، علامت «+» به فاصله تبدیل می‌شود
+            return trim(str_replace(' ', '+', $q));
+        }
+        $body = $GLOBALS['FK_INPUT'] ?? null;
+        if (is_array($body) && isset($body['token']) && is_string($body['token']) && $body['token'] !== '') {
+            return trim($body['token']);
+        }
+        return '';
+    }
+
+    /**
+     * بررسی دقیق توکن به‌جای صرفاً «معتبر/نامعتبر»
+     * @return array{state:string, data:?array, expiresAt:int}
+     * state: none|malformed|bad_signature|expired|revoked|unknown|ok
+     */
+    public static function inspectToken(?string $token = null): array
+    {
+        $token = $token === null ? self::bearerToken() : $token;
+        if ($token === '') {
+            return ['state' => 'none', 'data' => null, 'expiresAt' => 0];
+        }
+        if (substr_count($token, '.') !== 1) {
+            return ['state' => 'malformed', 'data' => null, 'expiresAt' => 0];
         }
         [$payload, $sig] = explode('.', $token);
         if (!hash_equals(hash_hmac('sha256', $payload, TOKEN_SECRET), $sig)) {
-            return null;
+            return ['state' => 'bad_signature', 'data' => null, 'expiresAt' => 0];
         }
         $data = json_decode(base64_decode($payload) ?: '', true);
-        if (!is_array($data) || empty($data['exp']) || (int)$data['exp'] < time()) {
-            return null;
+        if (!is_array($data) || empty($data['exp'])) {
+            return ['state' => 'malformed', 'data' => null, 'expiresAt' => 0];
         }
-        $row = Db::one('SELECT id FROM fk_tokens WHERE token_hash = ? AND revoked_at IS NULL LIMIT 1', [hash('sha256', $token)]);
+        $exp = (int)$data['exp'];
+        if ($exp < time()) {
+            return ['state' => 'expired', 'data' => $data, 'expiresAt' => $exp];
+        }
+        $row = Db::one('SELECT id, revoked_at, expires_at FROM fk_tokens WHERE token_hash = ? LIMIT 1', [hash('sha256', $token)]);
         if (!$row) {
-            return null;
+            // توکن امضا معتبر است ولی در پایگاه داده نیست (مثلاً پاک‌سازی یا تغییر TOKEN_SECRET)
+            return ['state' => 'unknown', 'data' => $data, 'expiresAt' => $exp];
         }
-        return $data;
+        if ($row['revoked_at'] !== null) {
+            return ['state' => 'revoked', 'data' => $data, 'expiresAt' => $exp];
+        }
+        if (strtotime((string)$row['expires_at']) < time()) {
+            return ['state' => 'expired', 'data' => $data, 'expiresAt' => $exp];
+        }
+        return ['state' => 'ok', 'data' => $data, 'expiresAt' => $exp];
+    }
+
+    public static function parseToken(?string $token = null): ?array
+    {
+        $r = self::inspectToken($token);
+        return $r['state'] === 'ok' ? $r['data'] : null;
     }
 
     public static function currentUser(): ?array
     {
-        $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
-        if ($header === '' && function_exists('getallheaders')) {
-            $h = getallheaders();
-            $header = $h['Authorization'] ?? $h['authorization'] ?? '';
-        }
-        if (preg_match('/^Bearer\s+(.+)$/i', trim($header), $m)) {
-            return self::parseToken($m[1]);
-        }
-        return null;
+        return self::parseToken();
+    }
+
+    /** وضعیت کنونی نشست برای action=me و action=verify */
+    public static function sessionInfo(): array
+    {
+        $r = self::inspectToken();
+        return [
+            'valid' => $r['state'] === 'ok',
+            'state' => $r['state'],
+            'user' => $r['state'] === 'ok' ? ($r['data']['user'] ?? '') : '',
+            'role' => $r['state'] === 'ok' ? ($r['data']['role'] ?? '') : '',
+            'expiresAt' => $r['expiresAt'] ? date('c', $r['expiresAt']) : null,
+            'ttlSeconds' => $r['expiresAt'] ? max(0, $r['expiresAt'] - time()) : 0,
+        ];
     }
 
     public static function logout(): bool
     {
-        $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
-        if (preg_match('/^Bearer\s+(.+)$/i', trim($header), $m)) {
-            Db::run('UPDATE fk_tokens SET revoked_at = NOW() WHERE token_hash = ?', [hash('sha256', $m[1])]);
+        $token = self::bearerToken();
+        if ($token !== '') {
+            Db::run('UPDATE fk_tokens SET revoked_at = NOW() WHERE token_hash = ?', [hash('sha256', $token)]);
             return true;
         }
         return false;
@@ -133,13 +221,22 @@ final class Auth
 
     public static function requireRole(int $minLevel): void
     {
-        $user = self::currentUser();
-        if (!$user) {
-            Api::fail('برای این عملیات باید وارد شوید (توکن معتبر نیست)', 401);
+        $r = self::inspectToken();
+        if ($r['state'] !== 'ok') {
+            $msgs = [
+                'none'          => 'برای این عملیات باید وارد شوید (توکنی ارسال نشده است)',
+                'malformed'     => 'توکن ارسالی نامعتبر است',
+                'bad_signature' => 'امضای توکن با TOKEN_SECRET سرور نمی‌خواند (توکن معتبر نیست)',
+                'expired'       => 'توکن منقضی شده است — دوباره وارد شوید',
+                'revoked'       => 'توکن باطل شده است — دوباره وارد شوید',
+                'unknown'       => 'توکن در پایگاه داده سرور یافت نشد (احتمالاً پاک‌سازی شده یا TOKEN_SECRET تغییر کرده است)',
+            ];
+            Api::fail($msgs[$r['state']] ?? 'برای این عملیات باید وارد شوید (توکن معتبر نیست)', 401, $r['state'] === 'none' ? 'no_token' : $r['state'] . '_token');
         }
+        $user = $r['data'];
         $level = self::LEVELS[$user['role'] ?? ''] ?? 0;
         if ($level < $minLevel) {
-            Api::fail('سطح دسترسی برای این عملیات کافی نیست', 403);
+            Api::fail('سطح دسترسی برای این عملیات کافی نیست (نقش: ' . ($user['role'] ?? '—') . ')', 403, 'insufficient_role');
         }
     }
 
