@@ -177,6 +177,23 @@ export function isValidJDate(jy, jm, jd) {
   try { return jd <= jMonthLength(jy, jm); } catch { return false; }
 }
 
+/**
+ * مقایسه‌ی دو تاریخ شمسی به‌صورت رشته (مانند '1403/05/12').
+ * رفع نقد ۰۱-۵-۴: این تابع به‌عنوان منبع واحد cmpJalali به utils/jalaali.js
+ * منتقل شد تا دو نسخه‌ی تکراری در domain/documents.js:365 (cmpDate) و
+ * domain/finance.js:107 (cmp) حذف شوند.
+ *
+ * @param {string} a تاریخ شمسی
+ * @param {string} b تاریخ شمسی
+ * @returns {number} منفی اگر a<b، صفر اگر مساوی، مثبت اگر a>b.
+ *                   اگر یکی نامعتبر باشد، 0 بازمی‌گردد (سازگار با رفتار قبلی).
+ */
+export function cmpJalali(a, b) {
+  const da = parseJalali(a), db = parseJalali(b);
+  if (!da || !db) return 0;
+  return (da.jy - db.jy) || (da.jm - db.jm) || (da.jd - db.jd);
+}
+
 /** آبجکت شمسی → Date محلی (برای مقایسه و مرتب‌سازی) */
 export function jalaliToDate(str) {
   const j = parseJalali(str);

@@ -4,7 +4,7 @@
 import { query, cmd, touch, emit, repo, settings, log, nextDocNumber } from '../data/db.js';
 import { uid } from '../utils/helpers.js';
 import { toNumber, round, safeDiv } from '../utils/numbers.js';
-import { jFormat, daysBetween, parseJalali } from '../utils/jalaali.js';
+import { jFormat, daysBetween, parseJalali, cmpJalali } from '../utils/jalaali.js';
 import { FINANCE_TYPES, EXPENSE_CATEGORIES } from '../data/defaults.js';
 import { assertOpen } from './period.js';
 
@@ -104,11 +104,10 @@ export function enrich(f) {
   };
 }
 
-function cmp(a, b) {
-  const da = parseJalali(a), db = parseJalali(b);
-  if (!da || !db) return 0;
-  return (da.jy - db.jy) || (da.jm - db.jm) || (da.jd - db.jd);
-}
+// رفع نقد ۰۱-۵-۴: cmp محلی حذف و با cmpJalali مشترک از utils/jalaali.js جایگزین شد.
+// این الگو در domain/documents.js (cmpDate)، reports/index.js و reports/ledger.js
+// نیز تکرار شده بود. اکنون همه از منبع واحد cmpJalali استفاده می‌کنند.
+const cmp = cmpJalali;
 
 /* ---------------- مانده اشخاص ---------------- */
 

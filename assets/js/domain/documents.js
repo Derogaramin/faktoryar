@@ -5,7 +5,7 @@
 import { query, cmd, touch, emit, repo, settings, nextDocNumber, log } from '../data/db.js';
 import { uid, clone, compact } from '../utils/helpers.js';
 import { toNumber, round } from '../utils/numbers.js';
-import { jFormat, parseJalali } from '../utils/jalaali.js';
+import { jFormat, parseJalali, cmpJalali } from '../utils/jalaali.js';
 import { computeDoc, normalizeItem } from './costing.js';
 import { postMovements, unpostByRef, getStock, unitCost, ensureIndex } from './inventory.js';
 import { DOC_TYPES } from '../data/defaults.js';
@@ -362,11 +362,9 @@ export function getDoc(id) { return enrichDoc(repo.document(id)); }
 
 export function docByNumber(num) { return enrichDoc(query.first('documents', d => d.docNumber === String(num).trim())); }
 
-function cmpDate(a, b) {
-  const da = parseJalali(a), db = parseJalali(b);
-  if (!da || !db) return 0;
-  return (da.jy - db.jy) || (da.jm - db.jm) || (da.jd - db.jd);
-}
+// رفع نقد ۰۱-۵-۴: cmpDate محلی حذف و با cmpJalali مشترک از utils/jalaali.js جایگزین شد.
+// این تابع اکنون در domain/finance.js، reports/index.js و reports/ledger.js نیز به‌کار می‌رود.
+// استفاده: const cmpDate = cmpJalali;
 
 /** آمار سریع اسناد */
 export function docStats({ from, to, type } = {}) {
@@ -383,4 +381,7 @@ export function docStats({ from, to, type } = {}) {
   };
 }
 
+// رفع نقد ۰۱-۵-۴: برای حفظ سازگاری با کدهایی که cmpDate را از این ماژول
+// import می‌کنند، آن را به‌عنوان نام مستعار cmpJalali صادر می‌کنیم.
+const cmpDate = cmpJalali;
 export { cmpDate, DOC_TYPES };
