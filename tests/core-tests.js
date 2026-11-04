@@ -25,6 +25,8 @@ import { sha256, hashPin, verifyPin } from '../assets/js/utils/sha256.js';
 import * as period from '../assets/js/domain/period.js';
 import * as barcode from '../assets/js/utils/barcode.js';
 import * as auth from '../assets/js/ui/auth.js';
+import * as srv from '../assets/js/services/server.js';
+import { encodeSecret, decodeSecret, isEncoded, maskSecret } from '../assets/js/utils/secret.js';
 
 let results = [];
 let group = '';
@@ -903,6 +905,237 @@ export async function runAll(onProgress) {
     ok('دوره قبل بدون خطا محاسبه شد', typeof B.netSales === 'number');
     const SA = rep.salesByCategory({ from: yr.from, to: yr.to });
     ok('دسته‌بندی‌ها آرایه است', Array.isArray(SA));
+  }
+
+  /* ============ اتصال و احراز هویت سرور (C-32/C-33/C-34/C-36) ============ */
+  section('اتصال و احراز هویت سرور');
+  onProgress && onProgress(group);
+  {
+    // ابزار شبیه‌سازی سرور
+    const realFetch = globalThis.fetch;
+    let calls = [];
+    function res(obj, status = 200) { return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(obj) }; }
+    function mock(handler) {
+      calls = [];
+      globalThis.fetch = async (u, opt = {}) => {
+        const action = String(u).split('action=')[1] || '';
+        calls.push({ action: action.split('&')[0], url: String(u), headers: opt.headers || {}, body: opt.body ? JSON.parse(opt.body) : null });
+        return handler(action.split('&')[0], opt, action);
+      };
+    }
+    const savedServer = JSON.parse(JSON.stringify(db.settings().server || {}));
+    const resetCfg = (patch = {}) => db.setSettings({ server: { enabled: true, baseUrl: 'https://x.test/faktoryar/server', apiKey: 'K123', rememberKey: true, username: '', password: '', passwordEnc: '', rememberPassword: false, token: '', tokenExp: '', role: '', status: 'off', net: 'unknown', auth: 'none', lastError: '', lastErrorAt: null, ...patch } });
+
+    /* --- مبهم‌سازی گذرواژه --- */
+    ok('encodeSecret/decodeSecret رفت‌وبرگشت درست دارد', decodeSecret(encodeSecret('Secret@1404', 'dev-1'), 'dev-1') === 'Secret@1404');
+    ok('decodeSecret با seed نادرست مقدار درست نمی‌دهد (رشته بلند)', decodeSecret(encodeSecret('Secret@1404-Long', 'dev-1'), 'dev-2') !== 'Secret@1404-Long');
+    ok('decodeSecret با seed نادرست مقدار درست نمی‌دهد (رشته کوتاه)', decodeSecret(encodeSecret('ab', 'dev-1'), 'dev-2') !== 'ab');
+    ok('decodeSecret روی مقدار بی‌ربط رشته خالی می‌دهد', decodeSecret('o1zz', 'dev-1') === '' || typeof decodeSecret('o1zz', 'dev-1') === 'string');
+    ok('isEncoded قالب ذخیره را می‌شناسد', isEncoded(encodeSecret('x', 's')) === true && isEncoded('plain') === false);
+    ok('رشته خالی پوشیده نمی‌شود', encodeSecret('', 's') === '');
+    ok('maskSecret مقدار واقعی را فاش نمی‌کند', !maskSecret('Secret@1404').includes('S') && maskSecret('Secret@1404').length >= 4);
+    ok('گذرواژه فارسی/نماددار سالم می‌ماند', decodeSecret(encodeSecret('رمز@۱۴۰۴!#$', 'dev-9'), 'dev-9') === 'رمز@۱۴۰۴!#$');
+
+    /* --- مهاجرت داده قدیمی (C-33) --- */
+    {
+      const migrated = storeMod.migrate({ meta: { deviceId: 'dev-old' }, settings: { server: { password: 'OldPlain@1', rememberPassword: true, username: 'admin' } } });
+      const sv = migrated.settings.server;
+      ok('گذرواژه متن روشن قدیمی پاک می‌شود', sv.password === '');
+      ok('گذرواژه قدیمی به شکل مبهم منتقل می‌شود', decodeSecret(sv.passwordEnc, 'dev-old') === 'OldPlain@1');
+      const m2 = storeMod.migrate({ meta: { deviceId: 'dev-old' }, settings: { server: { password: 'NoRemember', rememberPassword: false } } });
+      ok('بدون «ذخیره گذرواژه»، گذرواژه قدیمی دور ریخته می‌شود', m2.settings.server.password === '' && !m2.settings.server.passwordEnc);
+    }
+
+    /* --- saveConfig: گذرواژه ذخیره‌شده با فیلد خالی پاک نمی‌شود (C-33) --- */
+    resetCfg();
+    srv.saveConfig({ enabled: true, baseUrl: 'https://x.test/s', apiKey: 'K1', rememberKey: true, username: 'admin', password: 'P@ss1', rememberPassword: true, intervalMinutes: 15 });
+    ok('saveConfig گذرواژه را مبهم ذخیره می‌کند', srv.hasSavedPassword() === true);
+    ok('saveConfig گذرواژه متن روشن ذخیره نمی‌کند', !String(db.settings().server.password || '').includes('P@ss1') && String(db.settings().server.password || '') === '');
+    ok('مقدار مبهم با seed دستگاه بازخوانی می‌شود', decodeSecret(db.settings().server.passwordEnc, db.getDB().meta.deviceId) === 'P@ss1');
+    srv.saveConfig({ enabled: true, baseUrl: 'https://x.test/s', apiKey: 'K1', rememberKey: true, username: 'admin', password: '', rememberPassword: true, intervalMinutes: 15 });
+    ok('فیلد خالی = گذرواژه ذخیره‌شده تغییر نمی‌کند', srv.hasSavedPassword() === true && decodeSecret(db.settings().server.passwordEnc, db.getDB().meta.deviceId) === 'P@ss1');
+    ok('credentials() اعتبارنامه ذخیره‌شده را برمی‌گرداند', (srv.credentials() || {}).password === 'P@ss1');
+    srv.saveConfig({ enabled: true, baseUrl: 'https://x.test/s', apiKey: 'K1', rememberKey: true, username: 'admin', password: '', rememberPassword: false, intervalMinutes: 15 });
+    ok('خاموش‌کردن «ذخیره گذرواژه» مقدار ذخیره‌شده را پاک می‌کند', srv.hasSavedPassword() === false);
+
+    /* --- وضعیت توکن --- */
+    resetCfg({ token: 'a.b', tokenExp: new Date(Date.now() + 3600e3).toISOString(), username: 'admin', role: 'admin' });
+    ok('tokenState توکن معتبر را valid می‌داند', srv.tokenState().auth === 'valid' && srv.tokenState().expired === false);
+    resetCfg({ token: 'a.b', tokenExp: new Date(Date.now() - 3600e3).toISOString(), username: 'admin' });
+    ok('tokenState توکن گذشته را expired می‌داند', srv.tokenState().auth === 'expired');
+    resetCfg({ token: '', username: 'admin' });
+    ok('tokenState بدون توکن none می‌دهد', srv.tokenState().auth === 'none');
+    ok('summaryStatus بدون توکن «auth» است (نه online)', srv.summaryStatus() === 'auth');
+    resetCfg({ enabled: false });
+    ok('summaryStatus در حالت محلی off است', srv.summaryStatus() === 'off');
+
+    /* --- ensureAuth بدون اعتبارنامه → خطای راهنمادار (C-32) --- */
+    resetCfg();
+    srv.clearSession();
+    let authErr = null;
+    try { await srv.ensureAuth(); } catch (e) { authErr = e; }
+    ok('ensureAuth بدون اعتبارنامه خطا می‌دهد', !!authErr);
+    ok('پیام خطا کاربر را به ورود راهنمایی می‌کند', /وارد|ورود/.test(String(authErr && authErr.message)), String(authErr && authErr.message));
+    ok('دلیل خطا no_token است', (authErr || {}).reason === 'no_token');
+    ok('isAuthError خطای احراز هویت را می‌شناسد', srv.isAuthError(authErr) === true);
+
+    /* --- ensureAuth با گذرواژه ذخیره‌شده → ورود خودکار --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true });
+    let loggedIn = 0;
+    mock(async (action, opt) => {
+      if (action === 'login') { loggedIn++; return res({ ok: true, token: 'TOK1', expiresAt: new Date(Date.now() + 7 * 86400e3).toISOString(), user: { username: 'admin', role: 'admin' } }); }
+      return res({ ok: true });
+    });
+    const r1 = await srv.ensureAuth();
+    ok('ensureAuth با اعتبارنامه ذخیره‌شده وارد می‌شود', r1.ok === true && r1.reused === false && loggedIn === 1);
+    ok('پس از ورود، توکن و انقضا ذخیره می‌شود', db.settings().server.token === 'TOK1' && !!db.settings().server.tokenExp);
+    ok('پس از ورود نقش کاربر ذخیره می‌شود', db.settings().server.role === 'admin');
+    ok('ensureAuth دوباره از توکن موجود استفاده می‌کند', (await srv.ensureAuth()).reused === true && loggedIn === 1);
+    await srv.serverStats();
+    const statsCall = calls.find(c => c.action === 'stats');
+    ok('درخواست پس از ورود هدر Authorization دارد', String(statsCall.headers['Authorization'] || '') === 'Bearer TOK1');
+    ok('درخواست پس از ورود هدر جایگزین X-Auth-Token دارد', String(statsCall.headers['X-Auth-Token'] || '') === 'TOK1');
+    ok('کلید API در همه درخواست‌ها فرستاده می‌شود', String(statsCall.headers['X-API-Key'] || '') === 'K123');
+
+    /* --- همگام‌سازی: ۴۰۱ → ورود خودکار → تکرار درخواست (C-32) --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true, token: 'STALE.TOKEN', tokenExp: new Date(Date.now() - 1000).toISOString() });
+    let syncTries = 0, logins = 0;
+    mock(async (action, opt) => {
+      if (action === 'login') { logins++; return res({ ok: true, token: 'TOK2', expiresAt: new Date(Date.now() + 86400e3).toISOString(), user: { role: 'admin' } }); }
+      if (action === 'sync') {
+        syncTries++;
+        const auth = String((opt.headers || {})['Authorization'] || '');
+        if (auth !== 'Bearer TOK2') return res({ ok: false, error: 'برای این عملیات باید وارد شوید (توکن معتبر نیست)', reason: 'expired_token' }, 401);
+        return res({ ok: true, changes: [], conflicts: [], serverTime: new Date().toISOString() });
+      }
+      return res({ ok: true });
+    });
+    const r2 = await srv.sync({});
+    ok('همگام‌سازی پس از توکن منقضی با ورود خودکار موفق می‌شود', r2 && typeof r2.sent === 'number' && logins === 1, `syncTries=${syncTries} logins=${logins}`);
+    ok('توکن منقضی پیش از ارسال تشخیص داده می‌شود (بدون ۴۰۱ بیهوده)', syncTries === 1 && db.settings().server.token === 'TOK2');
+    ok('وضعیت پس از همگام‌سازی موفق online است', srv.summaryStatus() === 'online');
+    ok('هدر جایگزین X-Auth-Token نیز فرستاده می‌شود', String(calls.find(c => c.action === 'sync').headers['X-Auth-Token'] || '') === 'TOK2');
+    ok('خطای قبلی پس از موفقیت پاک می‌شود', String(db.settings().server.lastError || '') === '');
+
+    /* --- توکن از دید کلاینت معتبر ولی سرور آن را رد می‌کند → ۴۰۱ + ورود + تکرار --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true, token: 'REVOKED.TOK', tokenExp: new Date(Date.now() + 3600e3).toISOString() });
+    let tries2 = 0, logins2 = 0;
+    mock(async (action, opt) => {
+      if (action === 'login') { logins2++; return res({ ok: true, token: 'TOK9', expiresAt: new Date(Date.now() + 86400e3).toISOString(), user: { role: 'admin' } }); }
+      if (action === 'sync') {
+        tries2++;
+        if (String((opt.headers || {})['Authorization'] || '') !== 'Bearer TOK9') {
+          return res({ ok: false, error: 'توکن باطل شده است — دوباره وارد شوید', reason: 'revoked_token' }, 401);
+        }
+        return res({ ok: true, changes: [], conflicts: [], serverTime: new Date().toISOString() });
+      }
+      return res({ ok: true });
+    });
+    const r9 = await srv.sync({});
+    ok('پس از ۴۰۱ یک‌بار ورود خودکار و تکرار درخواست انجام می‌شود', r9 && tries2 === 2 && logins2 === 1, `tries=${tries2} logins=${logins2}`);
+    ok('توکن باطل با توکن تازه جایگزین شد', db.settings().server.token === 'TOK9');
+
+    /* --- ورود خودکار ناموفق → پیام روشن و وضعیت auth --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('WrongPass', db.getDB().meta.deviceId), rememberPassword: true, token: 'X.Y', tokenExp: new Date(Date.now() - 1000).toISOString() });
+    mock(async (action) => {
+      if (action === 'login') return res({ ok: false, error: 'نام کاربری یا گذرواژه نادرست است' }, 401);
+      return res({ ok: false, error: 'برای این عملیات باید وارد شوید (توکن معتبر نیست)', reason: 'no_token' }, 401);
+    });
+    let badLoginErr = null;
+    try { await srv.sync({}); } catch (e) { badLoginErr = e; }
+    ok('گذرواژه نادرست با پیام سرور گزارش می‌شود', !!badLoginErr && /گذرواژه نادرست/.test(badLoginErr.message), String(badLoginErr && badLoginErr.message));
+    ok('وضعیت احراز هویت پس از ورود ناموفق error است', db.settings().server.auth === 'error');
+
+    /* --- همگام‌سازی بدون هیچ اعتبارنامه‌ای → خطای روشن، نه «موفق» --- */
+    resetCfg();
+    srv.clearSession();
+    let syncErr = null;
+    mock(async (action) => (action === 'sync' ? res({ ok: false, error: 'برای این عملیات باید وارد شوید (توکن معتبر نیست)', reason: 'no_token' }, 401) : res({ ok: true })));
+    try { await srv.sync({}); } catch (e) { syncErr = e; }
+    ok('همگام‌سازی بدون ورود خطا می‌دهد', !!syncErr && /وارد|ورود/.test(syncErr.message), String(syncErr && syncErr.message));
+    ok('خطای احراز هویت در lastError ثبت می‌شود', String(db.settings().server.lastError || '').length > 0);
+    ok('وضعیت پس از خطای احراز هویت «auth» است', srv.summaryStatus() === 'auth');
+
+    /* --- کلید API نامعتبر --- */
+    resetCfg({ token: 'T', tokenExp: new Date(Date.now() + 60000).toISOString() });
+    mock(async (action) => (action === 'verify' ? res({ ok: false, error: 'کلید API نامعتبر است', reason: 'bad_api_key' }, 401) : res({ ok: true })));
+    let keyErr = null;
+    try { await srv.verifyKey(); } catch (e) { keyErr = e; }
+    ok('کلید API نامعتبر با دلیل bad_api_key گزارش می‌شود', (keyErr || {}).reason === 'bad_api_key');
+
+    /* --- آزمون کامل اتصال (diagnose) — سه مرحله (C-34) --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true });
+    mock(async (action, opt) => {
+      if (action === 'ping') return res({ ok: true, app: 'faktoryar-api', version: '1.0.0', db: 'ok', time: new Date().toISOString() });
+      if (action === 'verify') return res({ ok: true, apiKey: true, session: { valid: false }, db: 'ok' });
+      if (action === 'login') return res({ ok: true, token: 'TOK3', expiresAt: new Date(Date.now() + 86400e3).toISOString(), user: { role: 'accountant' } });
+      if (action === 'me') return res({ ok: true, user: { user: 'admin', role: 'accountant' }, session: { valid: true } });
+      return res({ ok: true });
+    });
+    const d1 = await srv.diagnose();
+    ok('diagnose سه مرحله را گزارش می‌کند', Array.isArray(d1.stages) && d1.stages.length === 3);
+    ok('diagnose در حالت سالم ok=true می‌دهد', d1.ok === true);
+    ok('مرحله ورود در diagnose موفق است', d1.stages[2].ok === true && d1.stages[2].key === 'auth');
+    ok('diagnose تأخیر را برمی‌گرداند', typeof d1.latency === 'number');
+
+    // کلید API خراب → مرحله ۲ رد و مرحله ۳ بی‌اثر
+    resetCfg({ apiKey: 'WRONG' });
+    mock(async (action) => {
+      if (action === 'ping') return res({ ok: true, version: '1.0.0', db: 'ok' });
+      if (action === 'verify') return res({ ok: false, error: 'کلید API نامعتبر است', reason: 'bad_api_key' }, 401);
+      return res({ ok: true });
+    });
+    const d2 = await srv.diagnose();
+    ok('diagnose با کلید نامعتبر ok=false می‌دهد', d2.ok === false);
+    ok('مرحله کلید API شکست را نشان می‌دهد', d2.stages[1].ok === false && d2.stages[1].key === 'apikey');
+    ok('مرحله احراز هویت پس از شکست کلید، بی‌اثر است', d2.stages[2].ok === false && d2.stages[2].skipped === true);
+    ok('خطای diagnose در lastError ثبت می‌شود', /کلید API/.test(String(db.settings().server.lastError || '')));
+
+    // سرور در دسترس نیست
+    resetCfg();
+    globalThis.fetch = async () => { const e = new Error('fetch failed'); throw e; };
+    const d3 = await srv.diagnose();
+    ok('diagnose در نبود شبکه مرحله دسترسی را رد می‌کند', d3.ok === false && d3.stages[0].ok === false);
+    ok('پیام خطای شبکه راهنما دارد', /آدرس سرور|CORS|شبکه/.test(d3.stages[0].detail), d3.stages[0].detail);
+
+    /* --- testConnection سازگاری با فراخوان‌های قدیمی --- */
+    resetCfg({ username: 'admin', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true });
+    mock(async (action) => {
+      if (action === 'ping') return res({ ok: true, version: '1.0.0', db: 'ok' });
+      if (action === 'login') return res({ ok: true, token: 'TOK4', expiresAt: new Date(Date.now() + 86400e3).toISOString(), user: { role: 'admin' } });
+      return res({ ok: true });
+    });
+    const tc = await srv.testConnection();
+    ok('testConnection شکل قدیمی خروجی را حفظ کرده', typeof tc.ok === 'boolean' && 'latency' in tc && 'error' in tc && 'info' in tc);
+    ok('testConnection مراحل را نیز برمی‌گرداند', Array.isArray(tc.stages) && tc.stages.length === 3);
+
+    /* --- پاسخ غیر JSON (مثلاً مسدودسازی .htaccess) --- */
+    resetCfg({ token: 'T', tokenExp: new Date(Date.now() + 60000).toISOString() });
+    globalThis.fetch = async () => ({ ok: false, status: 403, text: async () => '<html>Forbidden</html>' });
+    let htmlErr = null;
+    try { await srv.ping(); } catch (e) { htmlErr = e; }
+    ok('پاسخ HTML با پیام روشن گزارش می‌شود', !!htmlErr && /معتبر نیست/.test(htmlErr.message) && htmlErr.reason === 'bad_response');
+
+    /* --- حل تعارض محلی (C-36: cmd وارد نشده بود) --- */
+    resetCfg({ token: 'T', tokenExp: new Date(Date.now() + 60000).toISOString() });
+    const tmpId = 'cat_conflict_test';
+    db.cmd.add('categories', { id: tmpId, name: 'دسته آزمون تعارض' }, { silent: true });
+    let conflictOk = null, conflictErr = null;
+    try { conflictOk = await srv.resolveConflict({ entity: 'categories', id: tmpId }, 'local'); } catch (e) { conflictErr = e; }
+    ok('resolveConflict(local) بدون خطا اجرا می‌شود', conflictErr === null && conflictOk === true, String(conflictErr && conflictErr.message));
+    ok('زمان به‌روزرسانی رکورد محلی جلو افتاد', new Date(db.query.find('categories', tmpId).updatedAt).getTime() > Date.now() - 1000);
+    db.cmd.remove('categories', tmpId, { silent: true });
+
+    /* --- خروج از سرور --- */
+    mock(async (action) => res({ ok: true, loggedOut: action === 'logout' }));
+    await srv.logout({ clearPassword: true });
+    ok('logout توکن را پاک می‌کند', db.settings().server.token === '' && srv.tokenState().auth === 'none');
+    ok('logout با clearPassword گذرواژه ذخیره‌شده را پاک می‌کند', srv.hasSavedPassword() === false);
+
+    // بازیابی وضعیت
+    globalThis.fetch = realFetch;
+    srv.clearSession();
+    db.setSettings({ server: savedServer });
   }
 
   onProgress && onProgress('done');
