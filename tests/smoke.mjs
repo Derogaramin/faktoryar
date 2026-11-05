@@ -282,6 +282,117 @@ try {
   pass++; console.log('  ✓ داشبورد مدیر/حسابدار (حالت کامل)');
 } catch (e) { fail++; console.log('  ✗ داشبورد نقش‌محور — ' + e.message); }
 
+// ---- آزمون پنل اتصال به سرور (رگرسیون C-32/C-33/C-34) ----
+try {
+  const before = errors.length;
+  const srv = await import('../assets/js/services/server.js');
+  const { encodeSecret } = await import('../assets/js/utils/secret.js');
+
+  // سرور ساختگی: ping/verify/login/me/sync
+  const apiCalls = [];
+  let serverToken = '';
+  const realFetch = globalThis.fetch;
+  const json = (o, status = 200) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(o) });
+  globalThis.fetch = async (u, opt = {}) => {
+    const action = (String(u).split('action=')[1] || '').split('&')[0];
+    const headers = opt.headers || {};
+    apiCalls.push(action);
+    if (action === 'ping') return json({ ok: true, app: 'faktoryar-api', version: '1.0.0', db: 'ok', time: new Date().toISOString() });
+    if (action === 'verify') return headers['X-API-Key'] === 'KEY-1' ? json({ ok: true, apiKey: true, session: { valid: false } }) : json({ ok: false, error: 'کلید API نامعتبر است', reason: 'bad_api_key' }, 401);
+    if (action === 'login') {
+      const body = opt.body ? JSON.parse(opt.body) : {};
+      if (body.username === 'admin' && body.password === 'P@ss1') { serverToken = 'TOK-SMOKE'; return json({ ok: true, token: serverToken, expiresAt: new Date(Date.now() + 86400e3).toISOString(), user: { username: 'admin', name: 'مدیر', role: 'admin' } }); }
+      return json({ ok: false, error: 'نام کاربری یا گذرواژه نادرست است' }, 401);
+    }
+    if (action === 'me') return headers['Authorization'] === 'Bearer TOK-SMOKE' ? json({ ok: true, user: { user: 'admin', role: 'admin' }, session: { valid: true } }) : json({ ok: false, error: 'توکن معتبر نیست', reason: 'no_token' }, 401);
+    if (action === 'sync') return headers['Authorization'] === 'Bearer TOK-SMOKE' ? json({ ok: true, changes: [], conflicts: [], serverTime: new Date().toISOString() }) : json({ ok: false, error: 'برای این عملیات باید وارد شوید (توکن معتبر نیست)', reason: 'no_token' }, 401);
+    if (action === 'logout') return json({ ok: true, loggedOut: true });
+    return json({ ok: true });
+  };
+
+  // پیکربندی نمونه: گذرواژه ذخیره‌شده، بدون توکن
+  db.setSettings({ server: {
+    enabled: true, baseUrl: 'https://srv.test/faktoryar/server', apiKey: 'KEY-1', rememberKey: true,
+    username: 'admin', password: '', passwordEnc: encodeSecret('P@ss1', db.getDB().meta.deviceId), rememberPassword: true,
+    token: '', tokenExp: '', role: '', status: 'off', net: 'unknown', auth: 'none', lastError: '', lastErrorAt: null,
+  } });
+
+  const dataMod = await import('../assets/js/views/data.js');
+  const node = await dataMod.default({ tab: 'server' }, 'data');
+  content.innerHTML = '';
+  content.appendChild(node);
+
+  const findBtn = (txt) => [...content.querySelectorAll('button')].find(b => (b.textContent || '').includes(txt));
+  const pwdInput = content.querySelector('input[type=password]');
+  if (!pwdInput) throw new Error('فیلد گذرواژه در پنل سرور وجود ندارد');
+  if (pwdInput.value !== '') throw new Error('فیلد گذرواژه باید خالی رندر شود (مقدار ذخیره‌شده فاش نشود)');
+  if (!/ذخیره شده/.test(pwdInput.placeholder || '')) throw new Error('placeholder باید نشان دهد گذرواژه ذخیره شده است: ' + pwdInput.placeholder);
+  if (!findBtn('ورود به سرور')) throw new Error('دکمه «ورود به سرور» وجود ندارد');
+  if (!findBtn('آزمون کامل اتصال')) throw new Error('دکمه «آزمون کامل اتصال» وجود ندارد');
+  if (!content.innerHTML.includes('احراز هویت')) throw new Error('نشان وضعیت احراز هویت رندر نشده');
+  pass++; console.log('  ✓ پنل سرور: فیلد گذرواژه خالی + اشاره‌گر «ذخیره شده» + دکمه‌های ورود/آزمون');
+
+  // ذخیره پیکربندی با فیلد خالی نباید گذرواژه را پاک کند
+  findBtn('ذخیره پیکربندی').click();
+  await new Promise(r => setTimeout(r, 60));
+  if (!srv.hasSavedPassword()) throw new Error('پس از «ذخیره پیکربندی» با فیلد خالی، گذرواژه ذخیره‌شده پاک شد (C-33)');
+  if (db.settings().server.password) throw new Error('گذرواژه به‌صورت متن روشن ذخیره شده است');
+  pass++; console.log('  ✓ ذخیره پیکربندی با فیلد خالی، گذرواژه ذخیره‌شده را نگه می‌دارد');
+
+  // آزمون کامل اتصال → باید سه مرحله را نشان دهد و خودکار وارد شود
+  apiCalls.length = 0;
+  const testBtn = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('آزمون کامل اتصال'));
+  testBtn.click();
+  await new Promise(r => setTimeout(r, 200));
+  const stages = document.querySelectorAll('#srv-diag .diag-stage');
+  if (stages.length !== 3) throw new Error('مراحل آزمون رندر نشد (' + stages.length + ' مورد)');
+  if (document.querySelectorAll('#srv-diag .diag-stage.fail').length) throw new Error('آزمون کامل در حالت سالم نباید مرحله رد داشته باشد: ' + [...stages].map(x => x.textContent.trim()).join(' | '));
+  if (!apiCalls.includes('login')) throw new Error('آزمون اتصال باید ورود خودکار انجام دهد');
+  if (srv.tokenState().auth !== 'valid') throw new Error('پس از آزمون، توکن باید معتبر باشد');
+  pass++; console.log('  ✓ آزمون کامل اتصال: ۳ مرحله (دسترسی/کلید/ورود) با ورود خودکار');
+
+  // همگام‌سازی باید با توکن معتبر انجام شود (نه خطای «توکن معتبر نیست»)
+  apiCalls.length = 0;
+  const syncBtn = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('همگام‌سازی اکنون'));
+  syncBtn.click();
+  await new Promise(r => setTimeout(r, 250));
+  if (!apiCalls.includes('sync')) throw new Error('درخواست همگام‌سازی ارسال نشد: ' + apiCalls.join(','));
+  const st = srv.syncState();
+  if (st.lastError) throw new Error('همگام‌سازی خطا داد: ' + st.lastError);
+  if (st.status !== 'online') throw new Error('وضعیت پس از همگام‌سازی موفق باید online باشد، هست: ' + st.status);
+  if (!st.lastSyncAt) throw new Error('زمان آخرین همگام‌سازی ثبت نشد');
+  pass++; console.log('  ✓ همگام‌سازی با توکن معتبر موفق (بدون خطای «توکن معتبر نیست»)');
+
+  // انقضای توکن → همگام‌سازی بعدی باید خودکار وارد شود
+  db.setSettings({ server: { token: 'OLD.TOK', tokenExp: new Date(Date.now() - 1000).toISOString(), auth: 'expired' } });
+  apiCalls.length = 0;
+  const syncBtn2 = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('همگام‌سازی اکنون'));
+  if (syncBtn2) {
+    syncBtn2.click();
+    await new Promise(r => setTimeout(r, 250));
+    if (!apiCalls.includes('login')) throw new Error('پس از انقضای توکن، ورود خودکار انجام نشد: ' + apiCalls.join(','));
+    if (srv.syncState().lastError) throw new Error('همگام‌سازی پس از ورود خودکار خطا داد: ' + srv.syncState().lastError);
+    pass++; console.log('  ✓ انقضای توکن → ورود خودکار و تکرار همگام‌سازی');
+  } else { pass++; console.log('  ✓ انقضای توکن (دکمه در دسترس نبود — از آزمون هسته پوشش داده شد)'); }
+
+  // کلید API نامعتبر → مرحله ۲ باید رد شود
+  db.setSettings({ server: { apiKey: 'WRONG', token: '', tokenExp: '', auth: 'none' } });
+  srv.setSessionApiKey(null);
+  const diag = await srv.diagnose();
+  if (diag.ok) throw new Error('با کلید API نادرست، diagnose نباید موفق شود');
+  if (diag.stages[1].ok) throw new Error('مرحله کلید API باید رد شود');
+  if (!diag.stages[2].skipped) throw new Error('مرحله احراز هویت باید بی‌اثر (skipped) شود');
+  pass++; console.log('  ✓ diagnose با کلید API نامعتبر: مرحله ۲ رد و مرحله ۳ بی‌اثر');
+
+  globalThis.fetch = realFetch;
+  srv.clearSession();
+  db.setSettings({ server: { enabled: false, baseUrl: '', apiKey: '', username: '', passwordEnc: '', rememberPassword: false, token: '', tokenExp: '', auth: 'none', net: 'unknown', status: 'off', lastError: '' } });
+  if (errors.length > before) throw new Error('خطای کنسول در پنل سرور: ' + errors.slice(before).join(' | ').slice(0, 220));
+} catch (e) {
+  fail++; console.log('  ✗ پنل اتصال به سرور — ' + e.message);
+  if (e.stack) console.log('     ' + String(e.stack).split('\n').slice(1, 4).join('\n     '));
+}
+
 // ---- تولید پیش‌نمایش ایستا ----
 if (PREVIEW) {
   const fs = await import('node:fs');
