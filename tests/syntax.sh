@@ -14,5 +14,22 @@ for f in $(find assets/js tests -name "*.js" | sort); do
   fi
 done
 rm -rf "$tmp"
+
+# ---- بررسی نحو فایل‌های PHP لایه سرور (در صورت نصب بودن php) ----
+if command -v php >/dev/null 2>&1; then
+  phpfail=0
+  for f in server/*.php tests/php/*.php; do
+    [ -f "$f" ] || continue
+    out=$(php -l "$f" 2>&1)
+    case "$out" in
+      *"No syntax errors"*) : ;;
+      *) echo "✗ $f"; echo "$out" | head -5; phpfail=1 ;;
+    esac
+  done
+  if [ $phpfail -eq 0 ]; then echo "✓ فایل‌های PHP لایه سرور سالم هستند"; else fail=1; fi
+else
+  echo "⚠ php نصب نیست — بررسی نحو لایه سرور رد شد"
+fi
+
 if [ $fail -eq 0 ]; then echo "✓ همه فایل‌ها از نظر نحو سالم هستند"; fi
 exit $fail
