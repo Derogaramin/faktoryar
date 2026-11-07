@@ -1,0 +1,23 @@
+# SHA256SUMS — فاکتوریار vendor/
+# ----------------------------------------------------------------------
+# این فایل برای ممیزی یکپارگی کتابخانه‌های لوکال اضافه شد (نقد ۰۱-۸-۱۴).
+# برای تأیید:  cd vendor && sha256sum -c SHA256SUMS
+# اگر هش فایلی مطابقت نداشت، فایل ممکن است دستکاری شده باشد.
+#
+# منبع اصلی:
+#   jspdf:       https://github.com/parallax/jsPDF (v2.5.2)
+#   html2canvas: https://github.com/niklasvh/html2canvas (v1.4.1)
+#   xlsx (SheetJS): https://github.com/SheetJS/sheetjs (v1.15.0 public)
+#   chart.js:    https://github.com/chartjs/Chart.js (v4.4.4)
+#   Vazirmatn:   https://github.com/rastikerdar/vazirmatn (SIL OFL)
+#
+# تاریخ تولید: ۲۰۲۶-۱۲-۱۵
+e65a05523e6c0a434265913805746ebe6ed48af843e6126a936d06f69d7d47ad  Vazirmatn-Black.woff2
+836fae7d42d83faa249bc00e0099592be98a1fa260d22d82f269b6091e585627  Vazirmatn-Bold.woff2
+3333e31188a2b628db8780ca22fd5aad85bc083ccee9beb8d4d52db18cb98d48  Vazirmatn-Medium.woff2
+e382101336c6eb32cfb31381c027d02d2e0354bad08f6a395d4088beb3db3d91  Vazirmatn-Regular.woff2
+b38076762f7363bc9e912b68b8e034826798db5df26bb61f000ec2e7a3137bc7  chart.umd.min.js
+e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb  html2canvas.min.js
+85ba2cc3ff858a20fa49fe6e457bec863ea40b55a9f3725e58a940e62f6f61a4  jspdf.umd.min.js
+bd0f7c8e3091b69e7931966777c1d56f28f1d6579ecbda1eb65d4f6d2878867f  vazirmatn.css
+c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99  xlsx.full.min.js
