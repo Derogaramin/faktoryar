@@ -317,3 +317,49 @@ table.sums tr.due td { background: #fff4f4 !important; color: #b02020 !important
   table.inv-items thead, .rep-table thead { display: table-header-group; }
   .dt-scroll { overflow: visible !important; max-height: none !important; }
 }
+
+/* ================================================================== */
+/*        کالای متغیر — برچسب تنوع و برگه معرفی کالا (چاپ)             */
+/* ================================================================== */
+.label-box .lb-variant {
+  font-size: 9.2px; font-weight: 700; color: #1f2a3d; margin-bottom: 1px;
+  display: flex; align-items: center; gap: 4px;
+}
+.label-box.has-color .lb-variant::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--lb-color, #888); border: 1px solid rgba(0,0,0,.25); flex: 0 0 auto;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.row-variant {
+  display: inline-block; margin-inline-start: 4px; padding: 0 5px;
+  font-size: 9.5px; font-weight: 700; color: #2f4a7a;
+  background: #eef3ff; border: 1px solid #cddcf8; border-radius: 4px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+
+/* برگه معرفی کالا */
+.ps-body { display: grid; grid-template-columns: 210px 1fr; gap: 16px; margin-top: 10px; }
+.ps-gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; align-content: start; }
+.ps-img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid #ccd3de; border-radius: 5px; }
+.ps-img.main { grid-column: 1 / -1; aspect-ratio: 1.35; }
+.ps-noimg {
+  grid-column: 1 / -1; aspect-ratio: 1; display: grid; place-items: center; text-align: center;
+  border: 1px dashed #ccd3de; border-radius: 5px; color: #7b8798; font-size: 11px; padding: 10px;
+}
+.ps-info h2 { margin: 0 0 4px; font-size: 15px; }
+.ps-code { font-size: 10px; color: #525c6c; margin-bottom: 6px; }
+.ps-note { font-size: 10.5px; line-height: 1.9; color: #333; margin: 0 0 8px; }
+.ps-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.ps-table th, .ps-table td { border: 1px solid #ccd3de; padding: 4px 5px; }
+.ps-table th { background: #eef1f6; font-weight: 800; }
+.ps-table td.n { text-align: left; font-variant-numeric: tabular-nums; }
+.ps-table td.c { text-align: center; }
+.ps-sum { margin-top: 5px; }
+.ps-barcode { display: flex; justify-content: center; margin-top: 12px; }
+
+@media print {
+  .ps-body { grid-template-columns: 190px 1fr; }
+  .ps-img, .row-variant, .label-box.has-color .lb-variant::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* برگ ۸۰ میلی‌متری (رسید حرارتی): برچسب تنوع ساده‌تر */
+.sheet[data-paper="thermal"] .row-variant { background: none; border: none; padding: 0; color: #000; }
