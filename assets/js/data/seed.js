@@ -118,8 +118,60 @@ const PRODUCTS = [
     { productId: 'p_mdf', qty: 4.5 }, { productId: 'p_screw', qty: 5 }, { productId: 'p_paint', qty: 0.6 }, { productId: 'p_carton', qty: 3 },
   ] },
   // لوازم جانبی و خدمات
-  { id: 'p_cushion', code: 'AC-7001', name: 'کوسن تزئینی ۴۵×۴۵', unit: 'عدد', type: 'product', cat: 'cat_access', buy: 180000, sell: 320000, min: 20, rp: 40 },
-  { id: 'p_cover', code: 'AC-7002', name: 'روکش محافظ صندلی اداری', unit: 'عدد', type: 'product', cat: 'cat_access', buy: 145000, sell: 265000, min: 15, rp: 30 },
+  { id: 'p_cushion', code: 'AC-7001', name: 'کوسن تزئینی ۴۵×۴۵', unit: 'عدد', type: 'product', cat: 'cat_access', buy: 180000, sell: 320000, min: 20, rp: 40, weight: 0.45,
+    attributes: [
+      { key: 'color', label: 'رنگ', type: 'select', options: ['کرم', 'سرمه‌ای', 'طوسی', 'زرشکی'], required: true },
+      { key: 'size', label: 'سایز', type: 'select', options: ['۴۰×۴۰', '۴۵×۴۵', '۵۰×۵۰'] },
+    ],
+    priceLevels: [
+      { id: 'pl_retail', label: 'خرده‌فروشی', mode: 'percent', value: 0, minQty: 1 },
+      { id: 'pl_whole', label: 'عمده‌فروشی (۲۰ به بالا)', mode: 'percent', value: -12, minQty: 20 },
+      { id: 'pl_dealer', label: 'نمایندگی (۱۰۰ به بالا)', mode: 'percent', value: -22, minQty: 100 },
+    ],
+    variants: [
+      { id: 'v_cush_cr40', name: 'کرم / ۴۰×۴۰', attrs: { color: 'کرم', size: '۴۰×۴۰' }, priceMode: 'delta', saleDelta: -30000, salePercent: 0, weight: 0.35, minStock: 5, barcode: '2900000000111', sku: 'AC-7001-CR-40', colorHex: '#e8dcc8' },
+      { id: 'v_cush_cr45', name: 'کرم / ۴۵×۴۵', attrs: { color: 'کرم', size: '۴۵×۴۵' }, priceMode: 'absolute', salePrice: 320000, purchasePrice: 180000, weight: 0.45, minStock: 5, barcode: '2900000000128', sku: 'AC-7001-CR-45', colorHex: '#e8dcc8' },
+      { id: 'v_cush_cr50', name: 'کرم / ۵۰×۵۰', attrs: { color: 'کرم', size: '۵۰×۵۰' }, priceMode: 'delta', saleDelta: 45000, salePercent: 0, weight: 0.6, minStock: 4, barcode: '2900000000135', sku: 'AC-7001-CR-50', colorHex: '#e8dcc8' },
+      { id: 'v_cush_nv40', name: 'سرمه‌ای / ۴۰×۴۰', attrs: { color: 'سرمه‌ای', size: '۴۰×۴۰' }, priceMode: 'delta', saleDelta: -30000, salePercent: 0, weight: 0.35, minStock: 5, barcode: '2900000000142', sku: 'AC-7001-NV-40', colorHex: '#2c3e63' },
+      { id: 'v_cush_nv45', name: 'سرمه‌ای / ۴۵×۴۵', attrs: { color: 'سرمه‌ای', size: '۴۵×۴۵' }, priceMode: 'absolute', salePrice: 320000, purchasePrice: 180000, weight: 0.45, minStock: 5, barcode: '2900000000159', sku: 'AC-7001-NV-45', colorHex: '#2c3e63' },
+      { id: 'v_cush_nv50', name: 'سرمه‌ای / ۵۰×۵۰', attrs: { color: 'سرمه‌ای', size: '۵۰×۵۰' }, priceMode: 'delta', saleDelta: 45000, salePercent: 0, weight: 0.6, minStock: 4, barcode: '2900000000166', sku: 'AC-7001-NV-50', colorHex: '#2c3e63' },
+      { id: 'v_cush_gr45', name: 'طوسی / ۴۵×۴۵', attrs: { color: 'طوسی', size: '۴۵×۴۵' }, priceMode: 'absolute', salePrice: 320000, purchasePrice: 180000, weight: 0.45, minStock: 5, barcode: '2900000000173', sku: 'AC-7001-GR-45', colorHex: '#9a9a9a' },
+      { id: 'v_cush_zr45', name: 'زرشکی / ۴۵×۴۵', attrs: { color: 'زرشکی', size: '۴۵×۴۵' }, priceMode: 'percent', salePercent: 8, saleDelta: 0, weight: 0.45, minStock: 3, barcode: '2900000000180', sku: 'AC-7001-ZR-45', colorHex: '#7b1f2b' },
+    ] },
+  { id: 'p_cover', code: 'AC-7002', name: 'روکش محافظ صندلی اداری', unit: 'عدد', type: 'product', cat: 'cat_access', buy: 145000, sell: 265000, min: 15, rp: 30, weight: 0.3,
+    attributes: [{ key: 'packaging', label: 'بسته‌بندی', type: 'select', options: ['تکی', 'بسته ۳ عددی', 'بسته ۱۰ عددی'], required: true }],
+    variants: [
+      { id: 'v_cov_1', name: 'تکی', attrs: { packaging: 'تکی' }, priceMode: 'absolute', salePrice: 265000, purchasePrice: 145000, weight: 0.3, minStock: 10, barcode: '2900000000210', sku: 'AC-7002-1' },
+      { id: 'v_cov_3', name: 'بسته ۳ عددی', attrs: { packaging: 'بسته ۳ عددی' }, priceMode: 'absolute', salePrice: 735000, purchasePrice: 405000, weight: 0.95, minStock: 5, barcode: '2900000000227', sku: 'AC-7002-3' },
+      { id: 'v_cov_10', name: 'بسته ۱۰ عددی', attrs: { packaging: 'بسته ۱۰ عددی' }, priceMode: 'absolute', salePrice: 2320000, purchasePrice: 1290000, weight: 3.1, minStock: 2, barcode: '2900000000234', sku: 'AC-7002-10' },
+    ] },
+  // کالاهای متغیر (سایز/رنگ/بسته‌بندی) — نمونه کامل قابلیت «تنوع کالا»
+  { id: 'p_chair_fab', code: 'FG-4010', name: 'صندلی اداری آریا (روکش پارچه‌ای)', unit: 'عدد', type: 'product', cat: 'cat_office', buy: 2450000, sell: 3650000, min: 6, rp: 15, weight: 14.5,
+    attributes: [
+      { key: 'color', label: 'رنگ روکش', type: 'select', options: ['مشکی', 'طوسی', 'سرمه‌ای'], required: true },
+      { key: 'quality', label: 'درجه', type: 'select', options: ['استاندارد', 'ممتاز'] },
+    ],
+    variants: [
+      { id: 'v_cf_bk_st', name: 'مشکی / استاندارد', attrs: { color: 'مشکی', quality: 'استاندارد' }, priceMode: 'absolute', salePrice: 3650000, purchasePrice: 2450000, weight: 14.5, minStock: 3, barcode: '2900000000319', sku: 'FG-4010-BK-STD', colorHex: '#1c1c1c' },
+      { id: 'v_cf_bk_ex', name: 'مشکی / ممتاز', attrs: { color: 'مشکی', quality: 'ممتاز' }, priceMode: 'percent', salePercent: 18, saleDelta: 0, weight: 15.2, minStock: 2, barcode: '2900000000326', sku: 'FG-4010-BK-EXC', colorHex: '#1c1c1c' },
+      { id: 'v_cf_gr_st', name: 'طوسی / استاندارد', attrs: { color: 'طوسی', quality: 'استاندارد' }, priceMode: 'absolute', salePrice: 3650000, purchasePrice: 2450000, weight: 14.5, minStock: 3, barcode: '2900000000333', sku: 'FG-4010-GR-STD', colorHex: '#9a9a9a' },
+      { id: 'v_cf_gr_ex', name: 'طوسی / ممتاز', attrs: { color: 'طوسی', quality: 'ممتاز' }, priceMode: 'percent', salePercent: 18, saleDelta: 0, weight: 15.2, minStock: 2, barcode: '2900000000340', sku: 'FG-4010-GR-EXC', colorHex: '#9a9a9a' },
+      { id: 'v_cf_nv_st', name: 'سرمه‌ای / استاندارد', attrs: { color: 'سرمه‌ای', quality: 'استاندارد' }, priceMode: 'absolute', salePrice: 3720000, purchasePrice: 2510000, weight: 14.6, minStock: 3, barcode: '2900000000357', sku: 'FG-4010-NV-STD', colorHex: '#2c3e63' },
+      { id: 'v_cf_nv_ex', name: 'سرمه‌ای / ممتاز', attrs: { color: 'سرمه‌ای', quality: 'ممتاز' }, priceMode: 'percent', salePercent: 18, saleDelta: 0, weight: 15.3, minStock: 2, barcode: '2900000000364', sku: 'FG-4010-NV-EXC', colorHex: '#2c3e63' },
+    ] },
+  { id: 'p_coffee', code: 'CN-9001', name: 'قهوه فوری گلد ۲۰۰ گرمی', unit: 'عدد', type: 'product', cat: 'cat_access', buy: 210000, sell: 325000, min: 24, rp: 60, weight: 0.24,
+    attributes: [
+      { key: 'flavor', label: 'طعم', type: 'select', options: ['کلاسیک', 'فندقی', 'وانیلی'], required: true },
+      { key: 'packaging', label: 'بسته‌بندی', type: 'select', options: ['تکی', 'کارتن ۱۲ عددی'] },
+    ],
+    variants: [
+      { id: 'v_cf_cl_1', name: 'کلاسیک / تکی', attrs: { flavor: 'کلاسیک', packaging: 'تکی' }, priceMode: 'absolute', salePrice: 325000, purchasePrice: 210000, weight: 0.24, minStock: 12, barcode: '2900000000418', sku: 'CN-9001-CL-1' },
+      { id: 'v_cf_cl_12', name: 'کلاسیک / کارتن ۱۲ عددی', attrs: { flavor: 'کلاسیک', packaging: 'کارتن ۱۲ عددی' }, priceMode: 'absolute', salePrice: 3720000, purchasePrice: 2400000, weight: 3.1, minStock: 3, barcode: '2900000000425', sku: 'CN-9001-CL-12' },
+      { id: 'v_cf_hz_1', name: 'فندقی / تکی', attrs: { flavor: 'فندقی', packaging: 'تکی' }, priceMode: 'percent', salePercent: 6, saleDelta: 0, weight: 0.24, minStock: 10, barcode: '2900000000432', sku: 'CN-9001-HZ-1' },
+      { id: 'v_cf_hz_12', name: 'فندقی / کارتن ۱۲ عددی', attrs: { flavor: 'فندقی', packaging: 'کارتن ۱۲ عددی' }, priceMode: 'percent', salePercent: 8, saleDelta: 0, weight: 3.1, minStock: 2, barcode: '2900000000449', sku: 'CN-9001-HZ-12' },
+      { id: 'v_cf_vn_1', name: 'وانیلی / تکی', attrs: { flavor: 'وانیلی', packaging: 'تکی' }, priceMode: 'percent', salePercent: 6, saleDelta: 0, weight: 0.24, minStock: 10, barcode: '2900000000456', sku: 'CN-9001-VN-1' },
+      { id: 'v_cf_vn_12', name: 'وانیلی / کارتن ۱۲ عددی', attrs: { flavor: 'وانیلی', packaging: 'کارتن ۱۲ عددی' }, priceMode: 'percent', salePercent: 8, saleDelta: 0, weight: 3.1, minStock: 2, barcode: '2900000000463', sku: 'CN-9001-VN-12' },
+    ] },
   { id: 'p_service_install', code: 'SV-8001', name: 'خدمات نصب و مونتاژ در محل', unit: 'خدمت', type: 'service', cat: 'cat_service', buy: 0, sell: 450000 },
   { id: 'p_service_ship', code: 'SV-8002', name: 'خدمات حمل شهری (وانت)', unit: 'خدمت', type: 'service', cat: 'cat_service', buy: 0, sell: 380000 },
   { id: 'p_service_warranty', code: 'SV-8003', name: 'تمدید گارانتی یک‌ساله', unit: 'خدمت', type: 'service', cat: 'cat_service', buy: 0, sell: 650000 },
@@ -204,6 +256,14 @@ export function seed({ replace = true } = {}) {
     minStock: p.min || 0, reorderPoint: p.rp || 0, maxStock: 0,
     bom: p.bom || [], active: true, barcode: '2' + p.code.replace(/\D/g, '').padStart(11, '0'),
     note: '',
+    // تنوع‌ها (کالای متغیر) — کالاهای بدون attrs دقیقاً مثل قبل می‌مانند
+    attributes: p.attributes || [],
+    variants: p.variants || [],
+    trackVariants: !!(p.variants && p.variants.length),
+    defaultVariantId: p.variants && p.variants.length ? p.variants[0].id : '',
+    images: p.images || [],
+    priceLevels: p.priceLevels || [],
+    weight: p.weight || 0,
   }, { silent: true }));
 
   // ۴) کاربران نمونه
