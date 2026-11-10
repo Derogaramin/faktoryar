@@ -48,8 +48,9 @@ export function buildDoc(type, data = {}) {
     partyId: data.partyId || '',
     warehouseId: data.warehouseId || repo.defaultWarehouseId(),
     items: calc.rows.map(r => ({
-      rowId: r.rowId, productId: r.productId, code: r.code, name: r.name, unit: r.unit,
-      qty: r.qty, price: r.price, cost: r.cost,
+      rowId: r.rowId, productId: r.productId, variantId: r.variantId || '', variantName: r.variantName || '',
+      code: r.code, name: r.name, displayName: r.displayName || r.name, unit: r.unit,
+      qty: r.qty, price: r.price, cost: r.cost, weight: r.weight || 0,
       discountPercent: r.discountPercent, discountAmount: r.discountAmount,
       discountTotal: r.discountTotal, taxRate: r.taxRate,
       gross: r.gross, net: r.net, vat: r.vat, total: r.total, note: r.note || '',
@@ -138,13 +139,14 @@ export function postDoc(doc) {
     const q = Math.abs(toNumber(it.qty));
     if (!q) continue;
     // بهای ورودی خرید = قیمت مؤثر خط پس از تخفیف (net ÷ qty) تا میانگین موزون صحیح باشد
-    let cost = unitCost(it.productId, doc.warehouseId);
+    let cost = unitCost(it.productId, doc.warehouseId, it.variantId || '');
     if (doc.type === 'purchase') cost = toNumber(it.qty) ? round(toNumber(it.net) / toNumber(it.qty), 4) : toNumber(it.price);
     if (!cost) cost = toNumber(it.cost || 0);
     moves.push({
       date: doc.date,
       type: doc.type,
       productId: it.productId,
+      variantId: it.variantId || '',
       warehouseId: doc.warehouseId,
       signed: true,
       qty: meta.stockSign * q,
@@ -311,9 +313,9 @@ export function checkStock(type, doc) {
     if (!it.productId) continue;
     const p = repo.product(it.productId);
     if (p && p.type === 'service') continue;
-    const stock = getStock(it.productId, doc.warehouseId).qty;
+    const stock = getStock(it.productId, doc.warehouseId, it.variantId || '').qty;
     const need = Math.abs(toNumber(it.qty));
-    if (need > stock + 1e-6) issues.push({ productId: it.productId, name: it.name, stock, need });
+    if (need > stock + 1e-6) issues.push({ productId: it.productId, variantId: it.variantId || '', name: it.displayName || it.name, stock, need });
   }
   return issues;
 }
