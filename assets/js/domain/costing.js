@@ -7,14 +7,26 @@
  */
 import { toNumber, round, roundTo, sum, allocate, safeDiv } from '../utils/numbers.js';
 import { settings } from '../data/db.js';
+import { findVariant, variantSuffix, variantPrice } from './variants.js';
 
-/** نرمال‌سازی ردیف ورودی فرم */
+/**
+ * نرمال‌سازی ردیف ورودی فرم (تنوع‌آگاه)
+ * اگر variantId داده شود و قیمت/واحد/بها مشخص نباشد، از تنوع مربوطه گرفته می‌شود.
+ */
 export function normalizeItem(raw, product = null) {
+  const variantId = String(raw.variantId || '');
+  const variant = variantId && product ? findVariant(product, variantId) : null;
+  const suffix = variant ? variantSuffix(variant) : '';
+  const baseName = raw.name || (product && product.name) || '';
   const it = {
     productId: raw.productId || (product && product.id) || '',
-    code: raw.code || (product && product.code) || '',
-    name: raw.name || (product && product.name) || '',
-    unit: raw.unit || (product && product.unit) || '',
+    variantId,
+    variantName: raw.variantName || (variant ? variantSuffix(variant) || variant.name : ''),
+    code: raw.code || (variant && variant.sku) || (product && product.code) || '',
+    barcode: raw.barcode || (variant && variant.barcode) || (product && product.barcode) || '',
+    name: baseName,
+    displayName: raw.displayName || (suffix ? `${baseName} — ${suffix}` : baseName),
+    unit: raw.unit || (variant && variant.unit) || (product && product.unit) || '',
     qty: toNumber(raw.qty, 0),
     price: toNumber(raw.price, 0),
     discountPercent: toNumber(raw.discountPercent, 0),
@@ -23,9 +35,12 @@ export function normalizeItem(raw, product = null) {
       ? (product ? toNumber(product.taxRate, settings().tax.vatRate) : toNumber(settings().tax.vatRate))
       : toNumber(raw.taxRate, 0),
     note: raw.note || '',
-    cost: toNumber(raw.cost, product ? toNumber(product.purchasePrice) : 0),
+    cost: toNumber(raw.cost, product ? variantPrice(product, variant, 'purchase') : 0),
+    weight: toNumber(raw.weight, variant ? toNumber(variant.weight, 0) : toNumber(product && product.weight, 0)),
     rowId: raw.rowId || '',
   };
+  // اگر قیمت داده نشده، از قیمت مؤثر تنوع/کالا استفاده کن
+  if (!toNumber(raw.price) && product) it.price = toNumber(variantPrice(product, variant, 'sale'));
   return it;
 }
 
