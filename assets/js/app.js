@@ -180,9 +180,10 @@ async function boot() {
 
   if (syncState().enabled && syncState().autoSync) startAutoSync();
 
-  window.addEventListener('beforeunload', e => {
-    try { localStorage.setItem('faktoryar_lastRoute', location.hash); } catch {}
-  });
+  // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
+  // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
+  // getItem('faktoryar_lastRoute') وجود نداشت — این کد مرده بود و فقط در هر
+  // بار بستن تب، یک نوشتن اضافی روی localStorage ایجاد می‌کرد.
 
   console.log('%cفاکتوریار', 'background:#2f6df6;color:#fff;padding:4px 10px;border-radius:6px;font-weight:700', `نسخه ${APP_VERSION} آماده است.`);
 }
