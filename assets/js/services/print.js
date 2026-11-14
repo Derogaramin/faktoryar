@@ -10,6 +10,7 @@ import { escapeHtml, taxUid } from '../utils/helpers.js';
 import { DOC_TYPES, PAYMENT_METHODS, MOVEMENT_TYPES } from '../data/defaults.js';
 import { docPayments } from '../domain/documents.js';
 import { barcodeSVG } from '../utils/barcode.js';
+import { variantSuffix, variantPrice, activeVariants, normalizeGallery } from '../domain/variants.js';
 
 const E = escapeHtml;
 
@@ -51,7 +52,7 @@ export function invoiceHTML(doc, opts = {}) {
     <tr>
       <td class="c">${L(i + 1)}</td>
       <td class="c">${E(it.code || '—')}</td>
-      <td>${E(it.name)}${it.note ? `<div class="row-note">${E(it.note)}</div>` : ''}</td>
+      <td>${E(it.name)}${it.variantName ? ` <span class="row-variant">${E(it.variantName)}</span>` : ''}${it.note ? `<div class="row-note">${E(it.note)}</div>` : ''}</td>
       <td class="c">${E(it.unit || '')}</td>
       <td class="n">${Q(it.qty)}</td>
       <td class="n">${M(it.price, true)}</td>
@@ -341,10 +342,35 @@ export function stockMovementHTML(movement, product) {
 }
 
 /** برچسب کالا (برای چاپ روی بسته‌بندی/قفسه) با بارکد */
-export function productLabelsHTML(products, { copies = 1 } = {}) {
+/**
+ * برچسب کالا — تنوع‌آگاه.
+ * برای کالای متغیر، یک برچسب به ازای هر تنوع فعال چاپ می‌شود
+ * (با بارکد، SKU و قیمت فروش همان تنوع).
+ * @param {Array} products
+ * @param {Object} opts {copies, variantIds:فقط این تنوع‌ها}
+ */
+export function productLabelsHTML(products, { copies = 1, variantIds = null } = {}) {
   const st = settings();
   const boxes = [];
+  const onlyVariants = Array.isArray(variantIds) && variantIds.length ? new Set(variantIds) : null;
   for (const p of products) {
+    const vs = activeVariants(p).filter(v => !onlyVariants || onlyVariants.has(v.id));
+    if (vs.length) {
+      for (const v of vs) {
+        const code = v.barcode || v.sku || p.barcode || p.code || '';
+        const price = variantPrice(p, v, 'sale');
+        const suffix = variantSuffix(v) || v.name || '';
+        for (let i = 0; i < copies; i++) {
+          boxes.push(`<div class="label-box${v.colorHex ? ' has-color' : ''}"${v.colorHex ? ` style="--lb-color:${E(v.colorHex)}"` : ''}>
+            <div class="lb-name">${E(p.name || '')}</div>
+            <div class="lb-variant">${E(suffix)}</div>
+            <div class="lb-meta">${price ? M(price, true) : ''}${v.sku ? ` • <span dir="ltr">${E(v.sku)}</span>` : ''}</div>
+            ${code ? barcodeSVG(code, { module: 1.1, height: 30 }) : ''}
+          </div>`);
+        }
+      }
+      continue;
+    }
     const code = p.barcode || p.code || '';
     for (let i = 0; i < copies; i++) {
       boxes.push(`<div class="label-box">
@@ -363,10 +389,62 @@ export function productLabelsHTML(products, { copies = 1 } = {}) {
   </div>`;
 }
 
-export function printProductLabels(ids, copies = 1) {
+export function printProductLabels(ids, copies = 1, variantIds = null) {
   const products = ids.map(id => repo.product(id)).filter(Boolean);
   if (!products.length) return;
-  preview(productLabelsHTML(products, { copies }), { title: 'برچسب کالا' });
+  preview(productLabelsHTML(products, { copies, variantIds }), { title: 'برچسب کالا' });
+}
+
+/**
+ * برگه معرفی کالا با گالری تصاویر و جدول تنوع‌ها (برای چاپ کاتالوگ/پیش‌فاکتور تصویری)
+ */
+export function productSheetHTML(productId) {
+  const p = repo.product(productId);
+  if (!p) return '<div class="mut">کالا یافت نشد</div>';
+  const st = settings();
+  const gallery = normalizeGallery(p.images);
+  const vs = activeVariants(p);
+  const imgs = gallery.length
+    ? gallery.map((im, i) => `<img class="ps-img${i === 0 ? ' main' : ''}" src="${E(im.dataUrl)}" alt="${E(im.alt || p.name)}"/>`).join('')
+    : `<div class="ps-noimg">${E(p.name)}</div>`;
+  const rows = vs.length ? vs.map((v, i) => `
+    <tr>
+      <td class="c">${L(i + 1)}</td>
+      <td>${E(variantSuffix(v) || v.name || '')}</td>
+      <td class="c" dir="ltr">${E(v.sku || '—')}</td>
+      <td class="c" dir="ltr">${E(v.barcode || '—')}</td>
+      <td class="n">${M(variantPrice(p, v, 'sale'), true)}</td>
+      <td class="c">${E(v.unit || p.unit || '')}</td>
+      <td class="n">${toNumber(v.weight) ? L(num(v.weight, 3)) : '—'}</td>
+    </tr>`).join('') : `
+    <tr><td class="c">۱</td><td>${E(p.name)}</td><td class="c" dir="ltr">${E(p.code || '—')}</td>
+        <td class="c" dir="ltr">${E(p.barcode || '—')}</td><td class="n">${M(p.salePrice, true)}</td>
+        <td class="c">${E(p.unit || '')}</td><td class="n">${toNumber(p.weight) ? L(num(p.weight, 3)) : '—'}</td></tr>`;
+  return `<div class="sheet rtl-doc" data-paper="${E(paperKey(st.print.paper || 'A4'))}" dir="rtl">
+    <div class="rep-head" style="grid-template-columns:1fr auto">
+      <div><h1>${E(st.company.name)}</h1><div class="rep-title">برگه معرفی کالا</div></div>
+      <div class="rep-date small mut">تاریخ چاپ: ${L(jFormat(new Date(), true))}</div>
+    </div>
+    <div class="ps-body">
+      <div class="ps-gallery">${imgs}</div>
+      <div class="ps-info">
+        <h2>${E(p.name)}</h2>
+        <div class="ps-code">کد کالا: <b dir="ltr">${E(p.code || '—')}</b>${p.barcode ? ` • بارکد: <b dir="ltr">${E(p.barcode)}</b>` : ''}</div>
+        ${p.note ? `<p class="ps-note">${E(p.note)}</p>` : ''}
+        <table class="ps-table"><thead><tr>
+          <th class="c">#</th><th>تنوع / مشخصه</th><th class="c">SKU</th><th class="c">بارکد</th>
+          <th class="n">قیمت فروش</th><th class="c">واحد</th><th class="n">وزن (کگ)</th>
+        </tr></thead><tbody>${rows}</tbody></table>
+        ${vs.length ? `<div class="ps-sum small mut">این کالا ${L(vs.length)} تنوع دارد.</div>` : ''}
+      </div>
+    </div>
+    ${st.print.showBarcode && p.barcode ? `<div class="ps-barcode">${barcodeSVG(p.barcode, { module: 1.4, height: 44 })}</div>` : ''}
+  </div>`;
+}
+
+/** چاپ برگه معرفی کالا */
+export function printProductSheet(productId) {
+  preview(productSheetHTML(productId), { title: 'برگه معرفی کالا' });
 }
 
 /* ================= چاپ و PDF ================= */
