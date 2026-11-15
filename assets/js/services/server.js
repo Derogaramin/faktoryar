@@ -54,11 +54,28 @@ function cfg() {
   return { ...c, apiKey: sessionApiKey || c.apiKey || '' };
 }
 
-function url(action) {
+/**
+ * ساخت نشانی درخواست.
+ * نکته (رفع C-35): هرگز نباید کل رشته پرس‌وجو داخل مقدار action کدگذاری شود؛
+ * وگرنه سرور «عملیات ناشناخته: entities&entity=products» می‌گیرد.
+ * @param {string} action نام عملیات (اگر حاوی & باشد، بخش‌های بعدی به‌عنوان پرس‌وجو افزوده می‌شوند)
+ * @param {Object} [query] پارامترهای اضافی پرس‌وجو
+ */
+function url(action, query = null) {
   const c = cfg();
   const base = String(c.baseUrl || '').replace(/\/+$/, '');
   const sep = base.includes('?') ? '&' : '?';
-  return `${base}/api.php${sep}action=${encodeURIComponent(action)}`;
+  const parts = String(action).split('&');
+  const act = parts.shift() || '';
+  const p = new URLSearchParams(query || {});
+  // سازگاری با فراخوانی‌های قدیمی که پرس‌وجو را داخل action می‌گذاشتند
+  for (const seg of parts) {
+    const i = seg.indexOf('=');
+    if (i > 0) p.append(seg.slice(0, i), seg.slice(i + 1));
+    else if (seg) p.append(seg, '');
+  }
+  const qs = p.toString();
+  return `${base}/api.php${sep}action=${encodeURIComponent(act)}${qs ? '&' + qs : ''}`;
 }
 
 /* ================= اعتبارنامه‌ها ================= */
@@ -136,7 +153,7 @@ export function emitServerStatus() {
 /* ================= فراخوانی سرور ================= */
 async function call(action, payload = null, method = null, opts = {}) {
   const c = cfg();
-  const { retryOn401 = true, timeout = 60000 } = opts;
+  const { retryOn401 = true, timeout = 60000, query = null } = opts;
   if (!c.baseUrl) throw new ServerError('آدرس سرور تنظیم نشده است', { reason: 'no_baseurl', action });
   const token = c.token || '';
   const headers = {
@@ -161,7 +178,7 @@ async function call(action, payload = null, method = null, opts = {}) {
     if (to && typeof to === 'object' && typeof to.unref === 'function') to.unref();
   }
   try {
-    res = await fetch(url(action), opt);
+    res = await fetch(url(action, query), opt);
     text = await res.text();
   } catch (e) {
     const msg = (e && e.name === 'AbortError')
@@ -401,7 +418,7 @@ export async function serverStats() {
 /** دریافت یک رکورد از سرور (برای حل تعارض) */
 export async function getRecord(entity, id) {
   await ensureAuth();
-  return await call(`get&entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(id)}`);
+  return await call('get', null, 'GET', { query: { entity, id } });
 }
 
 /**
@@ -432,8 +449,7 @@ export async function resolveConflict(conflict, mode) {
 }
 
 export async function listEntities(entity, params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  return await call(`entities&entity=${encodeURIComponent(entity)}${qs ? '&' + qs : ''}`);
+  return await call('entities', null, 'GET', { query: { entity, ...params } });
 }
 
 /* ================= ذخیره پیکربندی ================= */
