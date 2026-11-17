@@ -11,6 +11,8 @@ import { partyBalance, partyStatement, accountBalance, defaultAccountId } from '
 import { UNITS, PRODUCT_TYPES, PARTY_TYPES, ACCOUNT_TYPES } from '../data/defaults.js';
 import { navigate } from '../router.js';
 import { isValidNationalId, isValidEmail } from '../utils/helpers.js';
+import { variantEditor, variantsCell } from '../ui/variantEditor.js';
+import { normalizeProductVariants, variantSummary, expandProductForSale, variantSuffix } from '../domain/variants.js';
 
 const E = escapeHtml;
 const unitOptions = UNITS.map(u => ({ id: u, label: u }));
@@ -19,6 +21,35 @@ const catOptions = () => repo.categories().map(c => ({ id: c.id, label: (c.paren
 /* ================================================================== */
 /*                              کالاها                                */
 /* ================================================================== */
+
+/**
+ * کنترل یکتایی بارکد و SKU تنوع‌ها در کل پایگاه داده
+ * (یک بارکد تکراری باعث می‌شود اسکنر کالای اشتباه را به فاکتور بیاورد)
+ * @returns {string} پیام خطا یا رشته خالی
+ */
+function findVariantCodeClash(data, selfId = '') {
+  const own = new Set();
+  for (const v of (data.variants || [])) {
+    const bc = String(v.barcode || '').trim();
+    const sku = String(v.sku || '').trim().toLowerCase();
+    if (bc) {
+      if (own.has('b:' + bc)) return `بارکد «${bc}» در دو تنوع از همین کالا تکراری است`;
+      own.add('b:' + bc);
+      const other = query.first('products', x => x.id !== selfId && (
+        String(x.barcode || '').trim() === bc ||
+        (x.variants || []).some(y => String(y.barcode || '').trim() === bc)
+      ));
+      if (other) return `بارکد «${bc}» پیش‌تر برای «${other.name}» ثبت شده است`;
+    }
+    if (sku) {
+      if (own.has('s:' + sku)) return `کد تنوع (SKU) «${v.sku}» در دو تنوع تکراری است`;
+      own.add('s:' + sku);
+      const other = query.first('products', x => x.id !== selfId && (x.variants || []).some(y => String(y.sku || '').trim().toLowerCase() === sku));
+      if (other) return `کد تنوع «${v.sku}» پیش‌تر برای «${other.name}» ثبت شده است`;
+    }
+  }
+  return '';
+}
 
 export async function productsView(params = {}) {
   const st = settings();
@@ -34,7 +65,13 @@ export async function productsView(params = {}) {
     { key: 'type', label: 'نوع', align: 'center', width: '104px', value: r => `<span class="badge b-${r.type === 'product' ? 'primary' : r.type === 'service' ? 'info' : 'warning'}">${E(PRODUCT_TYPES[r.type] || r.type)}</span>` },
     { key: 'unit', label: 'واحد', align: 'center', width: '74px', value: r => E(r.unit || '—') },
     { key: 'purchasePrice', label: 'قیمت خرید', align: 'right', width: '112px', value: r => r.purchasePrice ? money(r.purchasePrice, { noSymbol: true }) : '<span class="mut">—</span>' },
-    { key: 'salePrice', label: 'قیمت فروش', align: 'right', width: '112px', value: r => r.salePrice ? `<b>${money(r.salePrice, { noSymbol: true })}</b>` : '<span class="mut">—</span>' },
+    { key: 'variants', label: 'تنوع', align: 'center', width: '112px', value: r => variantsCell(r) },
+    { key: 'salePrice', label: 'قیمت فروش', align: 'right', width: '118px', value: r => {
+        const sm = variantSummary(r);
+        if (sm.total && sm.minPrice !== sm.maxPrice) return `<b>${money(sm.minPrice, { noSymbol: true })}</b><small class="mut">–${money(sm.maxPrice, { noSymbol: true })}</small>`;
+        const pr = sm.total ? sm.minPrice : toNumber(r.salePrice);
+        return pr ? `<b>${money(pr, { noSymbol: true })}</b>` : '<span class="mut">—</span>';
+      } },
     {
       key: 'margin', label: 'حاشیه سود', align: 'center', width: '92px',
       value: r => {
@@ -149,12 +186,15 @@ export async function productsView(params = {}) {
 
   function openForm(record) {
     const isNew = !record || !record.id;
-    const p = record || {};
+    // ردیف‌های جدول موجودی «نما-داده» هستند (variants/images در آن‌ها حذف شده تا سبک بمانند)؛
+    // برای ویرایش باید رکورد کامل از مخزن خوانده شود.
+    const p = isNew ? (record || {}) : (repo.product(record.id) || record);
     const fields = [
       { type: 'section', label: 'مشخصات اصلی' },
       { name: 'code', label: 'کد کالا', required: true, placeholder: 'مثلاً FG-4001' },
       { name: 'name', label: 'نام کالا / خدمت', required: true, full: true, placeholder: 'نام کامل و دقیق' },
-      { name: 'barcode', label: 'بارکد', placeholder: 'برای اسکنر بارکد' },
+      { name: 'barcode', label: 'بارکد کالا', placeholder: 'برای اسکنر بارکد' },
+      { name: 'weight', label: 'وزن هر واحد (کیلوگرم)', type: 'number', placeholder: 'برای باسکول و حمل' },
       { name: 'categoryId', label: 'دسته‌بندی', type: 'select', options: catOptions(), placeholder: '— انتخاب —' },
       { name: 'unit', label: 'واحد', type: 'select', options: unitOptions, valueKey: 'id', labelKey: 'label', placeholder: '—' },
       { name: 'type', label: 'نوع', type: 'select', options: Object.entries(PRODUCT_TYPES).map(([id, label]) => ({ id, label })), valueKey: 'id', labelKey: 'label' },
@@ -172,7 +212,7 @@ export async function productsView(params = {}) {
     ];
     const values = {
       unit: st.inventory.unit || 'عدد', type: 'product', taxRate: st.tax.vatRate, active: true, discountable: true,
-      purchasePrice: 0, salePrice: 0, minStock: 0, reorderPoint: 0, maxStock: 0,
+      purchasePrice: 0, salePrice: 0, minStock: 0, reorderPoint: 0, maxStock: 0, weight: 0,
       ...JSON.parse(JSON.stringify(p)),
     };
     if (isNew && !values.code) values.code = suggestCode();
@@ -180,13 +220,26 @@ export async function productsView(params = {}) {
     const fb = formBuilder(fields, values, { columns: 2 });
     const stockInfo = isNew ? '' : (() => {
       const s = getStock(p.id);
-      return `<div class="tip-box">${icon('box', 17)}<div>موجودی فعلی: <b>${qtyFmt(s.qty)} ${E(p.unit || '')}</b> — بهای میانگین: <b>${money(s.cost)}</b> — ارزش: <b>${money(s.value)}</b></div></div>`;
+      const vs = normalizeProductVariants(p);
+      const extra = vs.hasVariants
+        ? `<div class="ve-stock-vars">${vs.variants.map(v => {
+            const st = getStock(p.id, '', v.id);
+            return `<span class="ve-stock-chip" title="${E(v.name)}"><b>${E(variantSuffix(v) || v.name)}</b> ${qtyFmt(st.qty)}</span>`;
+          }).join('')}</div>`
+        : '';
+      return `<div class="tip-box">${icon('box', 17)}<div>موجودی فعلی: <b>${qtyFmt(s.qty)} ${E(p.unit || '')}</b> — بهای میانگین: <b>${money(s.cost)}</b> — ارزش: <b>${money(s.value)}</b>${extra}</div></div>`;
     })();
+
+    // ویرایشگر تنوع‌ها (کالای متغیر)
+    const ve = variantEditor({
+      product: p,
+      getProductValues: () => { const v = fb.getValues(); return { code: v.code || '', name: v.name || '', salePrice: toNumber(v.salePrice), purchasePrice: toNumber(v.purchasePrice), unit: v.unit || '' }; },
+    });
 
     const m = modal({
       title: `${isNew ? 'کالای جدید' : 'ویرایش کالا — ' + E(p.name || '')}`,
-      size: 'lg',
-      content: h('div', {}, [stockInfo ? h('div', { html: stockInfo, style: 'margin-bottom:14px' }) : null, fb.root]),
+      size: 'xl',
+      content: h('div', {}, [stockInfo ? h('div', { html: stockInfo, style: 'margin-bottom:14px' }) : null, fb.root, ve.root]),
       footer: [
         btn('انصراف', { variant: 'ghost', onClick: () => m.close() }),
         ...(isNew ? [] : [btn('فرمول تولید (BOM)', { icon: 'grid', variant: 'soft', onClick: () => { const id = p.id; m.close(); const rec = repo.product(id); if (rec) openBom(rec); } })]),
@@ -196,11 +249,20 @@ export async function productsView(params = {}) {
             const errs = fb.validate();
             if (errs) { notify.error(errs[0].msg); return; }
             const data = fb.getValues();
-            ['purchasePrice', 'salePrice', 'taxRate', 'minStock', 'reorderPoint', 'maxStock'].forEach(k => data[k] = toNumber(data[k]));
+            ['purchasePrice', 'salePrice', 'taxRate', 'minStock', 'reorderPoint', 'maxStock', 'weight'].forEach(k => data[k] = toNumber(data[k]));
             if (!data.unit) data.unit = st.inventory.unit || 'عدد';
             if (!data.type) data.type = 'product';
             const dupCode = query.first('products', x => String(x.code).toLowerCase() === String(data.code).toLowerCase() && x.id !== (p.id || ''));
             if (dupCode) { notify.error('کد کالا تکراری است: ' + dupCode.name); return; }
+
+            // --- کالای متغیر: ادغام تنوع‌ها، ویژگی‌ها، گالری و سطوح قیمت ---
+            const vErrs = ve.validate();
+            if (vErrs.length) { notify.error(vErrs[0]); return; }
+            Object.assign(data, ve.getValue());
+            data.weight = toNumber(data.weight);
+            // کنترل یکتایی بارکد/SKU تنوع‌ها در کل پایگاه داده
+            const clash = findVariantCodeClash(data, p.id || '');
+            if (clash) { notify.error(clash); return; }
             if (isNew) {
               cmd.add('products', data);
               log('افزودن کالا', 'products', data.id, data.name);
