@@ -10,6 +10,7 @@ import { pageHeader, card, btn, iconBtn, confirmDialog, notify, datePicker, moda
 import { computeDoc } from '../domain/costing.js';
 import { saveDoc, getDoc, confirmDoc, cancelDoc, deleteDoc, duplicateDoc, convertProforma, docPayments, checkStock, DOC_TYPES } from '../domain/documents.js';
 import { getStock, unitCost, availableQty, reservedQty } from '../domain/inventory.js';
+import { activeVariants, hasVariants, variantSuffix, variantPrice, findByBarcode, expandProductForSale, effectivePrice } from '../domain/variants.js';
 import { partyBalance } from '../domain/finance.js';
 import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
@@ -161,7 +162,7 @@ async function renderDetail(docId, type, meta) {
       if (!it.productId) continue;
       const p = repo.product(it.productId);
       if (p && p.type === 'service') continue;
-      cogs += Math.abs(toNumber(it.qty)) * unitCost(it.productId, doc.warehouseId);
+      cogs += Math.abs(toNumber(it.qty)) * unitCost(it.productId, doc.warehouseId, it.variantId || '');
     }
     const profit = round(doc.calc.totalNet - cogs);
     page.appendChild(card('تحلیل سود سند', h('div.kv-list', {
@@ -397,21 +398,46 @@ function renderForm(type, meta, existing, params) {
   const itemsBody = itemsCard.querySelector('.card-body');
   page.appendChild(itemsCard);
 
+  /**
+   * فهرست جست‌وجوی کالاها — تنوع‌آگاه.
+   * کالای دارای تنوع به چند ردیف (یکی به ازای هر تنوع فعال) گسترش می‌یابد
+   * تا کاربر مستقیماً «کفش ورزشی — سایز ۴۱» را انتخاب کند.
+   */
   function buildProductIndex() {
-    const list = repo.activeProducts();
-    return list.map(p => ({
-      p,
-      key: `${p.code || ''} ${p.name} ${(p.barcode || '')}`.toLowerCase(),
-      stock: getStock(p.id),
-    }));
+    const out = [];
+    for (const p of repo.activeProducts()) {
+      if (hasVariants(p)) {
+        for (const v of activeVariants(p)) {
+          out.push({
+            p, v, variantId: v.id,
+            label: `${p.name} — ${variantSuffix(v) || v.name}`,
+            key: `${p.code || ''} ${p.name} ${p.barcode || ''} ${v.name || ''} ${v.sku || ''} ${v.barcode || ''} ${Object.values(v.attrs || {}).join(' ')}`.toLowerCase(),
+            price: type === 'purchase' ? variantPrice(p, v, 'purchase') : variantPrice(p, v, 'sale'),
+            stock: getStock(p.id, state.warehouseId, v.id),
+          });
+        }
+      } else {
+        out.push({
+          p, v: null, variantId: '',
+          label: p.name,
+          key: `${p.code || ''} ${p.name} ${(p.barcode || '')}`.toLowerCase(),
+          price: type === 'purchase' ? toNumber(p.purchasePrice) : toNumber(p.salePrice),
+          stock: getStock(p.id, state.warehouseId),
+        });
+      }
+    }
+    return out;
   }
 
   function addItem(data = {}) {
     state.items.push({
       rowId: uid('r'),
       productId: data.productId || '',
+      variantId: data.variantId || '',
+      variantName: data.variantName || '',
       code: data.code || '',
       name: data.name || '',
+      displayName: data.displayName || data.name || '',
       unit: data.unit || '',
       qty: data.qty !== undefined ? data.qty : 1,
       price: data.price !== undefined ? data.price : 0,
@@ -419,6 +445,7 @@ function renderForm(type, meta, existing, params) {
       discountPercent: data.discountPercent || 0,
       discountAmount: data.discountAmount || 0,
       taxRate: data.taxRate !== undefined ? data.taxRate : toNumber(st.tax.vatRate),
+      weight: data.weight !== undefined ? data.weight : 0,
       note: data.note || '',
     });
     renderItems();
@@ -431,30 +458,45 @@ function renderForm(type, meta, existing, params) {
     }
   }
 
+  /** افزودن ردیف از یک ورودی فهرست جست‌وجو (کالا یا تنوع خاص) */
+  function addItemFromIndex(x, qty = 1) {
+    const p = x.p, v = x.v;
+    addItem({
+      productId: p.id,
+      variantId: v ? v.id : '',
+      variantName: v ? (variantSuffix(v) || v.name) : '',
+      code: (v && v.sku) || p.code || '',
+      name: p.name,
+      displayName: x.label,
+      unit: (v && v.unit) || p.unit || '',
+      qty,
+      price: x.price,
+      cost: variantPrice(p, v, 'purchase'),
+      taxRate: toNumber(v && v.taxRate !== null && v.taxRate !== undefined ? v.taxRate : p.taxRate, st.tax.vatRate),
+      weight: toNumber(v && v.weight ? v.weight : p.weight),
+    });
+  }
+
   function showQuickAdd() {
     const popular = productIndex
       .filter(x => x.p.type !== 'service')
-      .sort((a, b) => toNumber(b.p.salePrice) - toNumber(a.p.salePrice))
-      .slice(0, 40);
+      .sort((a, b) => toNumber(b.price) - toNumber(a.price))
+      .slice(0, 60);
     const q = h('input.inp', { type: 'text', placeholder: 'جست‌وجوی کالا…' });
     const list = h('div.mini-list');
     function draw(term = '') {
       const t = String(term).toLowerCase();
-      const items = popular.filter(x => !t || x.key.includes(t)).slice(0, 25);
+      const items = popular.filter(x => !t || x.key.includes(t)).slice(0, 30);
       list.innerHTML = '';
       if (!items.length) { list.appendChild(emptyState('کالایی یافت نشد')); return; }
       items.forEach(x => {
-        const price = type === 'purchase' ? toNumber(x.p.purchasePrice) : toNumber(x.p.salePrice);
+        const price = x.price;
+        const img = (x.v && x.v.images && x.v.images[0]) || ((x.p.images && x.p.images[0] && x.p.images[0].dataUrl) || '');
         list.appendChild(h('div.mini-item', {
-          onclick: () => {
-            addItem({
-              productId: x.p.id, code: x.p.code, name: x.p.name, unit: x.p.unit, qty: 1, price,
-              cost: toNumber(x.p.purchasePrice), taxRate: toNumber(x.p.taxRate, st.tax.vatRate),
-            });
-            m.close();
-          },
-          html: `<span class="mi-ic">${icon('tag', 15)}</span>
-                 <span class="mi-body"><b>${E(x.p.name)}</b><small>${L(E(x.p.code || ''))} • موجودی: ${qtyFmt(x.stock.qty)} ${E(x.p.unit || '')}</small></span>
+          onclick: () => { addItemFromIndex(x); m.close(); },
+          html: `<span class="mi-ic">${img ? `<img src="${E(img)}" alt=""/>` : icon('tag', 15)}</span>
+                 <span class="mi-body"><b>${E(x.label)}</b>
+                   <small>${L(E(x.v && x.v.sku ? x.v.sku : (x.p.code || '')))} • موجودی: ${qtyFmt(x.stock.qty)} ${E((x.v && x.v.unit) || x.p.unit || '')}</small></span>
                  <span class="mi-side">${money(price)}</span>`,
         }));
       });
@@ -483,6 +525,7 @@ function renderForm(type, meta, existing, params) {
       <th class="col-num">#</th>
       <th class="col-code">کد کالا</th>
       <th class="col-name">شرح کالا / خدمت *</th>
+      <th class="col-var">تنوع</th>
       <th class="col-unit">واحد</th>
       <th class="col-qty">تعداد *</th>
       <th class="col-price">فی (${E(st.locale.currency)}) *</th>
@@ -498,8 +541,9 @@ function renderForm(type, meta, existing, params) {
     state.items.forEach((it, idx) => {
       const tr = h('tr');
       tr.dataset.row = it.rowId;
-      const stock = it.productId ? getStock(it.productId, state.warehouseId) : null;
-      const isService = it.productId ? ((repo.product(it.productId) || {}).type === 'service') : false;
+      const rowProduct = it.productId ? repo.product(it.productId) : null;
+      const stock = it.productId ? getStock(it.productId, state.warehouseId, it.variantId || '') : null;
+      const isService = rowProduct ? rowProduct.type === 'service' : false;
       const oversell = type === 'sale' && stock && !isService && toNumber(it.qty) > stock.qty;
 
       // #
@@ -512,10 +556,12 @@ function renderForm(type, meta, existing, params) {
       // نام با autocomplete
       const nameCell = h('td');
       const acWrap = h('div.autocomplete');
-      const nameInp = h('input.inp.name-inp', { value: it.name || '', placeholder: 'نام کالا را بنویسید یا کد/بارکد را اسکن کنید…', 'aria-label': 'شرح کالا' });
+      const nameInp = h('input.inp.name-inp', { value: it.variantName ? `${it.name} — ${it.variantName}` : (it.name || ''), placeholder: 'نام کالا را بنویسید یا کد/بارکد را اسکن کنید…', 'aria-label': 'شرح کالا' });
       acWrap.appendChild(nameInp);
       nameCell.appendChild(acWrap);
       tr.appendChild(nameCell);
+      // تنوع (فقط برای کالاهای متغیر)
+      tr.appendChild(td(buildVariantSelect(it, rowProduct, idx)));
       // واحد
       tr.appendChild(td(h('input.inp', { value: it.unit || '', placeholder: '—', 'aria-label': 'واحد' }, [['input', e => { it.unit = e.target.value; }]])));
       // تعداد
@@ -524,8 +570,8 @@ function renderForm(type, meta, existing, params) {
       qtyInp.addEventListener('focus', () => qtyInp.select());
       const qtyTd = td(qtyInp);
       if (stock && !isService) {
-        const reserved = reservedQty(it.productId);
-        const avail = availableQty(it.productId, state.warehouseId);
+        const reserved = reservedQty(it.productId, it.variantId || '');
+        const avail = availableQty(it.productId, state.warehouseId, it.variantId || '');
         const hint = h('span.stock-hint' + (oversell ? '.warn' : ''), {
           text: `موجودی: ${qtyFmt(stock.qty)}` + (reserved > 0 ? ` • قابل فروش: ${qtyFmt(avail)}` : ''),
         });
@@ -561,11 +607,19 @@ function renderForm(type, meta, existing, params) {
       tr.appendChild(td(iconBtn('trash', 'حذف ردیف', () => { state.items.splice(idx, 1); renderItems(); }, 'danger')));
 
       //autocomplete روی نام
-      attachAutocomplete(nameInp, acWrap, (p) => {
-        it.productId = p.id; it.code = p.code; it.name = p.name; it.unit = p.unit;
-        it.price = type === 'purchase' ? toNumber(p.purchasePrice) : toNumber(p.salePrice);
-        it.cost = toNumber(p.purchasePrice);
-        it.taxRate = toNumber(p.taxRate, st.tax.vatRate);
+      attachAutocomplete(nameInp, acWrap, (x) => {
+        const p = x.p || x, vr = x.v || null;
+        it.productId = p.id;
+        it.variantId = vr ? vr.id : '';
+        it.variantName = vr ? (variantSuffix(vr) || vr.name) : '';
+        it.code = (vr && vr.sku) || p.code || '';
+        it.name = p.name;
+        it.displayName = x.label || p.name;
+        it.unit = (vr && vr.unit) || p.unit || '';
+        it.price = x.price !== undefined ? x.price : (type === 'purchase' ? variantPrice(p, vr, 'purchase') : variantPrice(p, vr, 'sale'));
+        it.cost = variantPrice(p, vr, 'purchase');
+        it.taxRate = toNumber(vr && vr.taxRate !== null && vr.taxRate !== undefined ? vr.taxRate : p.taxRate, st.tax.vatRate);
+        it.weight = toNumber(vr && vr.weight ? vr.weight : p.weight);
         if (!toNumber(it.qty)) it.qty = 1;
         renderItems();
       });
@@ -581,7 +635,7 @@ function renderForm(type, meta, existing, params) {
     // جمع‌های پایین جدول
     const tfoot = h('tfoot');
     tfoot.innerHTML = `<tr>
-      <td colspan="9" class="l b" data-sum-label>جمع کل</td>
+      <td colspan="10" class="l b" data-sum-label>جمع کل</td>
       <td class="n b" data-sum-total>—</td><td></td></tr>`;
     table.appendChild(tfoot);
     wrap.appendChild(table);
@@ -592,21 +646,78 @@ function renderForm(type, meta, existing, params) {
 
   function td(node) { const c = h('td'); c.appendChild(node.nodeType ? node : h('span', { text: String(node) })); return c; }
 
+  /**
+   * انتخاب‌گر تنوع برای یک ردیف.
+   * کالای بدون تنوع → برچسب «—»؛ کالای متغیر → dropdown با موجودی و قیمت هر تنوع.
+   */
+  function buildVariantSelect(it, product, idx) {
+    if (!product || !hasVariants(product)) return h('span.mut', { text: '—' });
+    const vs = activeVariants(product);
+    const sel = h('select.inp.ve-row-select', { 'aria-label': 'تنوع کالا' });
+    sel.appendChild(h('option', { value: '', text: '— انتخاب تنوع —', selected: !it.variantId }));
+    vs.forEach(v => {
+      const st = getStock(product.id, state.warehouseId, v.id);
+      const price = type === 'purchase' ? variantPrice(product, v, 'purchase') : variantPrice(product, v, 'sale');
+      const label = `${variantSuffix(v) || v.name} • ${qtyFmt(st.qty)} • ${money(price, { noSymbol: true })}`;
+      sel.appendChild(h('option', { value: v.id, text: label, selected: it.variantId === v.id }));
+    });
+    sel.addEventListener('change', () => {
+      const v = vs.find(x => x.id === sel.value) || null;
+      it.variantId = v ? v.id : '';
+      it.variantName = v ? (variantSuffix(v) || v.name) : '';
+      it.displayName = v ? `${product.name} — ${it.variantName}` : product.name;
+      it.code = (v && v.sku) || product.code || '';
+      it.unit = (v && v.unit) || product.unit || '';
+      it.price = v ? (type === 'purchase' ? variantPrice(product, v, 'purchase') : variantPrice(product, v, 'sale')) : (type === 'purchase' ? toNumber(product.purchasePrice) : toNumber(product.salePrice));
+      it.cost = variantPrice(product, v, 'purchase');
+      it.weight = toNumber(v && v.weight ? v.weight : product.weight);
+      renderItems();
+    });
+    const wrap = h('div.ve-cell');
+    wrap.appendChild(sel);
+    if (it.variantId) {
+      const v = vs.find(x => x.id === it.variantId);
+      if (v && v.colorHex) wrap.appendChild(h('i.ve-dot', { style: `background:${v.colorHex}` }));
+    }
+    return wrap;
+  }
+
   function onCodeChange(idx, value) {
-    const v = String(value).trim().toLowerCase();
+    const v = String(value).trim();
     if (!v) return;
-    const found = productIndex.find(x => (x.p.code || '').toLowerCase() === v || (x.p.barcode || '') === v);
+    const lc = v.toLowerCase();
+    // ۱) تطبیق مستقیم با بارکد/SKU/کد تنوع یا کالا
+    let found = productIndex.find(x =>
+      (x.v && (String(x.v.barcode || '').trim() === v || String(x.v.sku || '').trim().toLowerCase() === lc)) ||
+      (!x.v && ((x.p.code || '').toLowerCase() === lc || String(x.p.barcode || '').trim() === v)));
+    // ۲) جست‌وجوی سراسری (شامل کالاهای غیرفعال) از طریق دامنه تنوع‌ها
+    if (!found) {
+      const hit = findByBarcode(repo.products(), v);
+      if (hit) found = { p: hit.product, v: hit.variant, variantId: hit.variant ? hit.variant.id : '',
+        label: hit.variant ? `${hit.product.name} — ${variantSuffix(hit.variant) || hit.variant.name}` : hit.product.name,
+        price: type === 'purchase' ? variantPrice(hit.product, hit.variant, 'purchase') : variantPrice(hit.product, hit.variant, 'sale') };
+    }
     if (found) {
-      const p = found.p;
+      const p = found.p, vr = found.v;
       const it = state.items[idx];
       Object.assign(it, {
-        productId: p.id, code: p.code, name: p.name, unit: p.unit,
-        price: type === 'purchase' ? toNumber(p.purchasePrice) : toNumber(p.salePrice),
-        cost: toNumber(p.purchasePrice), taxRate: toNumber(p.taxRate, st.tax.vatRate),
+        productId: p.id,
+        variantId: vr ? vr.id : '',
+        variantName: vr ? (variantSuffix(vr) || vr.name) : '',
+        code: (vr && vr.sku) || p.code || '',
+        name: p.name,
+        displayName: found.label || p.name,
+        unit: (vr && vr.unit) || p.unit || '',
+        price: found.price,
+        cost: variantPrice(p, vr, 'purchase'),
+        taxRate: toNumber(vr && vr.taxRate !== null && vr.taxRate !== undefined ? vr.taxRate : p.taxRate, st.tax.vatRate),
+        weight: toNumber(vr && vr.weight ? vr.weight : p.weight),
       });
       if (!toNumber(it.qty)) it.qty = 1;
       renderItems();
+      return true;
     }
+    return false;
   }
 
   function attachAutocomplete(input, wrap, onPick) {
@@ -614,17 +725,19 @@ function renderForm(type, meta, existing, params) {
     function close() { if (listEl) { listEl.remove(); listEl = null; activeIdx = -1; } }
     function open(term) {
       const t = String(term).toLowerCase().trim();
-      current = productIndex.filter(x => !t || x.key.includes(t)).slice(0, 12);
+      current = productIndex.filter(x => !t || x.key.includes(t)).slice(0, 14);
       if (!current.length) { close(); return; }
       close();
       listEl = h('div.ac-list');
       current.forEach((x, i) => {
-        const price = type === 'purchase' ? toNumber(x.p.purchasePrice) : toNumber(x.p.salePrice);
+        const price = x.price;
+        const img = (x.v && x.v.images && x.v.images[0]) || ((x.p.images && x.p.images[0] && x.p.images[0].dataUrl) || '');
         const item = h('div.ac-item' + (i === activeIdx ? '.active' : ''), {
-          html: `<span>${icon('tag', 14)}</span>
-                 <span><b>${E(x.p.name)}</b><br><small>${L(E(x.p.code || ''))} • ${E(x.p.unit || '')} • موجودی: ${qtyFmt(x.stock.qty)}</small></span>
+          html: `<span class="ac-ic">${img ? `<img src="${E(img)}" alt=""/>` : icon('tag', 14)}</span>
+                 <span><b>${E(x.label)}</b>${x.v ? ' <span class="ac-variant">تنوع</span>' : ''}
+                   <br><small>${L(E(x.v && x.v.sku ? x.v.sku : (x.p.code || '')))} • ${E((x.v && x.v.unit) || x.p.unit || '')} • موجودی: ${qtyFmt(x.stock.qty)}</small></span>
                  <span class="ac-price">${money(price, { noSymbol: true })}</span>`,
-          onmousedown: e => { e.preventDefault(); onPick(x.p); close(); },
+          onmousedown: e => { e.preventDefault(); onPick(x); close(); },
         });
         listEl.appendChild(item);
       });
@@ -637,7 +750,7 @@ function renderForm(type, meta, existing, params) {
       if (!listEl) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(activeIdx + 1, current.length - 1); refreshActive(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(activeIdx - 1, 0); refreshActive(); }
-      else if (e.key === 'Enter' && activeIdx >= 0) { e.preventDefault(); onPick(current[activeIdx].p); close(); }
+      else if (e.key === 'Enter' && activeIdx >= 0) { e.preventDefault(); onPick(current[activeIdx]); close(); }
       else if (e.key === 'Escape') close();
     });
     function refreshActive() {
@@ -661,14 +774,14 @@ function renderForm(type, meta, existing, params) {
     rows.forEach((tr, i) => {
       const cell = tr.querySelector('[data-total]');
       if (cell && c.rows[i]) cell.textContent = money(c.rows[i].total, { noSymbol: true });
-      const stock = state.items[i] && state.items[i].productId ? getStock(state.items[i].productId, state.warehouseId) : null;
+      const stock = state.items[i] && state.items[i].productId ? getStock(state.items[i].productId, state.warehouseId, state.items[i].variantId || '') : null;
       const isService = state.items[i] && state.items[i].productId ? ((repo.product(state.items[i].productId) || {}).type === 'service') : false;
       const oversell = type === 'sale' && stock && !isService && toNumber(state.items[i].qty) > stock.qty;
       tr.classList.toggle('has-error', !!oversell);
       const hint = tr.querySelector('.stock-hint');
       if (hint && stock && !isService) {
-        const reserved = reservedQty(state.items[i].productId);
-        hint.textContent = `موجودی: ${qtyFmt(stock.qty)}` + (reserved > 0 ? ` • قابل فروش: ${qtyFmt(availableQty(state.items[i].productId, state.warehouseId))}` : '');
+        const reserved = reservedQty(state.items[i].productId, state.items[i].variantId || '');
+        hint.textContent = `موجودی: ${qtyFmt(stock.qty)}` + (reserved > 0 ? ` • قابل فروش: ${qtyFmt(availableQty(state.items[i].productId, state.warehouseId, state.items[i].variantId || ''))}` : '');
         hint.classList.toggle('warn', !!oversell);
       }
     });
