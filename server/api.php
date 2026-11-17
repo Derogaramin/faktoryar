@@ -242,7 +242,7 @@ final class Api
             $pdo->commit();
         } catch (Throwable $e) {
             $pdo->rollBack();
-            self::fail('خطا در همگام‌سازی: ' . (DEBUG_MODE ? $e->getMessage() : 'خطای داخلی'), 500);
+            self::fail('خطا در همگام‌سازی: ' . ((defined('DEBUG_MODE') && DEBUG_MODE) ? $e->getMessage() : 'خطای داخلی'), 500);
         }
 
         return [
@@ -391,7 +391,7 @@ final class Api
             Db::value('SELECT 1');
             return 'ok';
         } catch (Throwable $e) {
-            return DEBUG_MODE ? ('error: ' . $e->getMessage()) : 'error';
+            return (defined('DEBUG_MODE') && DEBUG_MODE) ? ('error: ' . $e->getMessage()) : 'error';
         }
     }
 
@@ -513,7 +513,7 @@ final class Api
 
 /* ---------- اجرای برنامه ---------- */
 set_exception_handler(function (Throwable $e) {
-    Api::fail('خطای داخلی سرور' . (DEBUG_MODE ? ': ' . $e->getMessage() : ''), 500);
+    Api::fail('خطای داخلی سرور' . ((defined('DEBUG_MODE') && DEBUG_MODE) ? ': ' . $e->getMessage() : ''), 500);
 });
 
 Api::run();
