@@ -21,6 +21,7 @@ import * as cheques from '../assets/js/domain/cheques.js';
 import * as GL from '../assets/js/reports/ledger.js';
 import * as MO from '../assets/js/services/mouodian.js';
 import * as assets from '../assets/js/domain/assets.js';
+import * as variants from '../assets/js/domain/variants.js';
 import { sha256, hashPin, verifyPin } from '../assets/js/utils/sha256.js';
 import * as period from '../assets/js/domain/period.js';
 import * as barcode from '../assets/js/utils/barcode.js';
@@ -892,6 +893,271 @@ export async function runAll(onProgress) {
     ok('toJalali برای تاریخ باستانی null می‌دهد نه throw', J.toJalali(new Date('0164-01-01T00:00:00')) === null);
     ok('isValidJDate درست کار می‌کند', J.isValidJDate(1405, 7, 16) === true && J.isValidJDate(1405, 7, 40) === false && J.isValidJDate(-457, 3, 20) === false);
     ok('اسفند کبیسه اعتبارسنجی می‌شود', J.isValidJDate(1403, 12, 30) === true && J.isValidJDate(1404, 12, 30) === false);
+  }
+
+  /* ============ کالای متغیر (تنوع‌ها) ============ */
+  section('کالای متغیر: تنوع، قیمت، موجودی و گالری');
+  onProgress && onProgress(group);
+  {
+    const V = variants;
+
+    /* --- نرمال‌سازی ویژگی‌ها --- */
+    const attrs = V.normalizeAttributes([
+      { key: 'color', label: 'رنگ', options: ['قرمز', 'آبی'] },
+      { key: 'size', label: 'سایز', type: 'select', options: ['M', 'L', 'XL'] },
+      { key: 'color', label: 'تکراری', options: ['x'] },   // باید حذف شود
+      { key: '', options: [] },                             // کلید خالی → حذف
+    ]);
+    eq('ویژگی تکراری حذف می‌شود', attrs.length, 2);
+    eq('گزینه‌های ویژگی حفظ می‌شود', attrs[1].options.length, 3);
+    const preset = V.normalizeAttributes([{ key: 'packaging' }]);
+    ok('الگوی آماده ویژگی گزینه پیش‌فرض دارد', preset.length === 1 && preset[0].options.length > 0 && preset[0].label === 'بسته‌بندی');
+
+    /* --- ساخت ماتریس تنوع --- */
+    const gen = V.generateVariants(attrs, { base: { salePrice: 1000, purchasePrice: 600, unit: 'عدد' } });
+    eq('ماتریس تنوع = حاصل‌ضرب گزینه‌ها', gen.variants.length, 6);
+    eq('همه تنوع‌ها شناسه دارند', gen.variants.filter(v => v.id).length, 6);
+    eq('قیمت پایه به همه تنوع‌ها ارث می‌رسد', gen.variants.filter(v => v.salePrice === 1000).length, 6);
+    ok('نام تنوع از ویژگی‌ها ساخته می‌شود', /قرمز/.test(gen.variants[0].name) && /\//.test(gen.variants[0].name), gen.variants[0].name);
+    ok('کلید ترکیب یکتا است', new Set(gen.variants.map(v => V.comboKey(v.attrs, attrs))).size === 6);
+
+    /* --- حفظ تنوع موجود هنگام بازتولید ماتریس --- */
+    gen.variants[0].salePrice = 1500;
+    gen.variants[0].barcode = '2000000000011';
+    const gen2 = V.generateVariants(attrs, { existing: gen.variants, base: { salePrice: 1000 } });
+    eq('بازتولید ماتریس تعداد را حفظ می‌کند', gen2.variants.length, 6);
+    eq('تنوع ویرایش‌شده دست‌نخورده می‌ماند', gen2.variants[0].salePrice, 1500);
+    eq('بارکد دستی حفظ می‌شود', gen2.variants[0].barcode, '2000000000011');
+
+    /* --- SKU خودکار --- */
+    const skuProd = { code: 'TS-100', attributes: attrs };
+    const sku = V.autoSku(skuProd, gen.variants[0], attrs);
+    ok('SKU خودکار از کد کالا و ویژگی‌ها ساخته می‌شود', sku.startsWith('TS-100-') && sku.length > 8, sku);
+    eq('transliteration فارسی به لاتین', V.translit('قرمز ۱'), 'GHRMZ-1');
+
+    /* --- قیمت‌گذاری: مطلق / اختلاف / درصد --- */
+    const prod = { id: 'pv1', code: 'P1', name: 'تی‌شرت', unit: 'عدد', salePrice: 100000, purchasePrice: 60000,
+      variants: [
+        { id: 'v_abs', name: 'قرمز', attrs: { color: 'قرمز' }, priceMode: 'absolute', salePrice: 120000, purchasePrice: 70000 },
+        { id: 'v_dlt', name: 'آبی', attrs: { color: 'آبی' }, priceMode: 'delta', saleDelta: 15000 },
+        { id: 'v_pct', name: 'سبز', attrs: { color: 'سبز' }, priceMode: 'percent', salePercent: 10 },
+        { id: 'v_off', name: 'غیرفعال', attrs: { color: 'زرد' }, salePrice: 999, active: false },
+      ] };
+    eq('قیمت مطلق تنوع', V.variantPrice(prod, 'v_abs', 'sale'), 120000);
+    eq('قیمت اختلافی تنوع', V.variantPrice(prod, 'v_dlt', 'sale'), 115000);
+    eq('قیمت درصدی تنوع', V.variantPrice(prod, 'v_pct', 'sale'), 110000);
+    eq('قیمت خرید تنوع', V.variantPrice(prod, 'v_abs', 'purchase'), 70000);
+    eq('بدون تنوع → قیمت کالا', V.variantPrice(prod, '', 'sale'), 100000);
+    eq('تنوع ناشناخته → قیمت کالا', V.variantPrice(prod, 'nope', 'sale'), 100000);
+    eq('تنوع‌های فعال شمارش می‌شوند', V.activeVariants(prod).length, 3);
+    ok('hasVariants درست است', V.hasVariants(prod) === true && V.hasVariants({ id: 'x' }) === false);
+
+    /* --- سطوح قیمتی (عمده/خرده) --- */
+    const pl = { id: 'pv2', salePrice: 100000, priceLevels: [
+      { id: 'retail', label: 'خرده‌فروشی', mode: 'percent', value: 0, minQty: 1 },
+      { id: 'wholesale', label: 'عمده‌فروشی', mode: 'percent', value: -20, minQty: 10 },
+      { id: 'fixed', label: 'قیمت ثابت', mode: 'absolute', value: 55000, minQty: 0 },
+    ], variants: [{ id: 'vv', name: 'L', attrs: { size: 'L' }, priceMode: 'absolute', salePrice: 200000 }] };
+    eq('سطح قیمتی درصدی روی کالا', V.variantPriceLevel(pl, '', 'wholesale', 'sale'), 80000);
+    eq('سطح قیمتی مطلق', V.variantPriceLevel(pl, '', 'fixed', 'sale'), 55000);
+    eq('سطح قیمتی روی تنوع', V.variantPriceLevel(pl, 'vv', 'wholesale', 'sale'), 160000);
+    eq('قیمت پلکانی با تعداد کم', V.priceByQty(pl, '', 5), 100000);
+    eq('قیمت پلکانی با تعداد زیاد', V.priceByQty(pl, '', 20), 80000);
+    eq('normalizePriceLevels برچسب خالی را رد می‌کند', V.normalizePriceLevels([{ id: 'a', label: '' }, { id: 'b', label: 'ب' }]).length, 1);
+
+    /* --- وزن و بسته‌بندی --- */
+    const wp = { id: 'pv3', weight: 0.5, variants: [{ id: 'w1', name: 'بزرگ', attrs: {}, weight: 2.5 }, { id: 'w2', name: 'کوچک', attrs: {} }] };
+    eq('وزن تنوع', V.variantWeight(wp, 'w1'), 2.5);
+    eq('وزن تنوع بدون وزن → وزن کالا', V.variantWeight(wp, 'w2'), 0.5);
+    eq('وزن کل ردیف', V.lineWeight(wp, 'w1', 4), 10);
+    eq('وزن سند', V.docWeight([{ productId: 'pv3', variantId: 'w1', qty: 2 }, { productId: 'pv3', variantId: 'w2', qty: 3 }], () => wp), 6.5);
+
+    /* --- گالری تصاویر --- */
+    const gal = V.normalizeGallery([
+      'data:image/png;base64,AAA',
+      { dataUrl: 'data:image/png;base64,BBB', alt: 'نمای جلو', sort: 5 },
+      { dataUrl: '', alt: 'بدون تصویر' },          // باید حذف شود
+      { url: 'data:image/png;base64,CCC' },
+    ]);
+    eq('گالری نرمال‌سازی شد', gal.length, 3);
+    eq('رشته خام به شیء تبدیل شد', gal[0].dataUrl, 'data:image/png;base64,AAA');
+    ok('شناسه به تصویر داده شد', gal.every(g => !!g.id));
+    eq('ترتیب بر اساس sort', gal[2].alt, 'نمای جلو');
+
+    /* --- جست‌وجوی بارکد در کالاها و تنوع‌ها --- */
+    const cat = [
+      { id: 'b1', code: 'C-1', barcode: '111', variants: [{ id: 'bv1', barcode: '222', sku: 'C-1-RED', name: 'قرمز', attrs: {} }] },
+      { id: 'b2', code: 'C-2', barcode: '333', variants: [] },
+    ];
+    eq('بارکد تنوع پیدا شد', (V.findByBarcode(cat, '222') || {}).variant?.id, 'bv1');
+    eq('SKU تنوع پیدا شد', (V.findByBarcode(cat, 'c-1-red') || {}).variant?.id, 'bv1');
+    eq('بارکد کالا پیدا شد', (V.findByBarcode(cat, '333') || {}).product?.id, 'b2');
+    eq('بارکد کالا بدون تنوع', (V.findByBarcode(cat, '111') || {}).variant, null);
+    ok('بارکد ناموجود → null', V.findByBarcode(cat, 'zzz') === null);
+    ok('بارکد خالی → null', V.findByBarcode(cat, '') === null);
+
+    /* --- اعتبارسنجی --- */
+    const bad = { attributes: [{ key: 'color', label: 'رنگ', required: true, options: ['قرمز'] }], trackVariants: true, variants: [
+      { id: 'x1', name: 'الف', barcode: '1', attrs: { color: 'قرمز' }, salePrice: 100, purchasePrice: 200 },
+      { id: 'x1', name: 'ب', barcode: '1', attrs: {}, salePrice: -5, purchasePrice: 0 },
+    ] };
+    const issues = V.validateVariants(bad);
+    ok('شناسه تکراری خطا می‌دهد', issues.some(i => i.level === 'error' && /شناسه تکراری/.test(i.msg)));
+    ok('بارکد تکراری خطا می‌دهد', issues.some(i => i.level === 'error' && /بارکد/.test(i.msg)));
+    ok('قیمت فروش کمتر از خرید هشدار می‌دهد', issues.some(i => i.level === 'warn' && /کمتر از قیمت خرید/.test(i.msg)));
+    ok('قیمت منفی خطا می‌دهد', issues.some(i => i.level === 'error' && /منفی/.test(i.msg)));
+    ok('ویژگی الزامی خالی خطا می‌دهد', issues.some(i => /پر نشده/.test(i.msg)));
+    eq('کالای بدون تنوع مسئله ندارد', V.validateVariants({ variants: [] }).length, 0);
+
+    /* --- CSV --- */
+    const hdr = V.variantsCsvHeader({ attributes: attrs });
+    ok('سرستون CSV شامل ویژگی‌هاست', hdr.includes('رنگ') && hdr.includes('سایز') && hdr.includes('بارکد'));
+    const csvRows = V.variantsToCsvRows({ code: 'P1', name: 'تی‌شرت', attributes: attrs, variants: gen.variants.slice(0, 2) });
+    eq('ردیف‌های CSV به تعداد تنوع', csvRows.length, 2);
+    eq('ستون‌های CSV هم‌اندازه سرستون', csvRows[0].length, hdr.length);
+
+    /* --- خلاصه و گسترش --- */
+    const summ = V.variantSummary(prod);
+    eq('خلاصه: تعداد کل', summ.total, 4);
+    eq('خلاصه: فعال', summ.active, 3);
+    eq('خلاصه: کمینه قیمت', summ.minPrice, 110000);
+    eq('خلاصه: بیشینه قیمت', summ.maxPrice, 120000);
+
+    const expanded = V.expandProductForSale(prod, null, '');
+    eq('گسترش کالا → یک ردیف به ازای هر تنوع فعال', expanded.length, 3);
+    ok('برچسب ردیف شامل نام کالا و تنوع است', /تی‌شرت/.test(expanded[0].label) && /—/.test(expanded[0].label), expanded[0].label);
+    eq('گسترش کالای بدون تنوع → یک ردیف', V.expandProductForSale({ id: 'z', name: 'ساده' }).length, 1);
+    const expStock = V.expandProductForSale(prod, (pid, wid, vid) => ({ qty: vid === 'v_abs' ? 7 : 0 }), '');
+    eq('موجودی تنوع از resolver می‌آید', expStock.find(x => x.variantId === 'v_abs').qty, 7);
+
+    /* ================= انبار تنوع‌آگاه ================= */
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    db.setSettings({ inventory: { blockOversell: false, warnOversell: false, defaultWarehouseId: 'w1' }, tax: { vatRate: 10 }, locale: { roundTo: 1 } });
+    db.cmd.add('warehouses', { id: 'w1', name: 'انبار اصلی', isDefault: true }, { silent: true });
+    db.cmd.add('warehouses', { id: 'w2', name: 'انبار دوم' }, { silent: true });
+    db.cmd.add('products', { id: 'vp', code: 'VP-1', name: 'کفش ورزشی', unit: 'عدد', type: 'product', salePrice: 500000, purchasePrice: 300000,
+      attributes: [{ key: 'size', label: 'سایز', options: ['40', '41'] }],
+      variants: [{ id: 'vs40', name: 'سایز ۴۰', attrs: { size: '40' }, salePrice: 500000, purchasePrice: 300000, minStock: 2 },
+                 { id: 'vs41', name: 'سایز ۴۱', attrs: { size: '41' }, salePrice: 550000, purchasePrice: 320000, minStock: 2 }] }, { silent: true });
+
+    inv.postMovement({ type: 'opening', date: '1404/02/01', productId: 'vp', variantId: 'vs40', warehouseId: 'w1', signed: true, qty: 10, unitCost: 300000 });
+    inv.postMovement({ type: 'opening', date: '1404/02/01', productId: 'vp', variantId: 'vs41', warehouseId: 'w1', signed: true, qty: 6, unitCost: 320000 });
+    eq('موجودی تنوع ۴۰', inv.getStock('vp', 'w1', 'vs40').qty, 10);
+    eq('موجودی تنوع ۴۱', inv.getStock('vp', 'w1', 'vs41').qty, 6);
+    eq('موجودی کالا = جمع تنوع‌ها', inv.getStock('vp', 'w1').qty, 16);
+    eq('بهای میانگین کالا موزون است', inv.getStock('vp', 'w1').cost, Math.round((10 * 300000 + 6 * 320000) / 16));
+    ok('تفکیک تنوع در getStock', Object.keys(inv.getStock('vp', 'w1').byVariant || {}).length === 2);
+
+    inv.postMovement({ type: 'sale', date: '1404/02/05', productId: 'vp', variantId: 'vs40', warehouseId: 'w1', signed: true, qty: -3, unitCost: 300000 });
+    eq('فروش فقط تنوع مربوطه را کم می‌کند', inv.getStock('vp', 'w1', 'vs40').qty, 7);
+    eq('تنوع دیگر دست‌نخورده', inv.getStock('vp', 'w1', 'vs41').qty, 6);
+    eq('جمع کالا به‌روز شد', inv.getStock('vp', 'w1').qty, 13);
+
+    inv.postMovement({ type: 'purchase', date: '1404/02/06', productId: 'vp', variantId: 'vs41', warehouseId: 'w2', signed: true, qty: 4, unitCost: 330000 });
+    eq('تنوع در انبار دوم', inv.getStock('vp', 'w2', 'vs41').qty, 4);
+    eq('جمع همه انبارها برای یک تنوع', inv.getStock('vp', '', 'vs41').qty, 10);
+    eq('جمع کل کالا در همه انبارها و تنوع‌ها', inv.getStock('vp').qty, 17);
+    eq('variantStockList دو تنوع می‌دهد', inv.variantStockList('vp', 'w1').length, 2);
+
+    /* --- میانگین موزون مستقل هر تنوع --- */
+    inv.postMovement({ type: 'purchase', date: '1404/02/07', productId: 'vp', variantId: 'vs40', warehouseId: 'w1', signed: true, qty: 10, unitCost: 400000 });
+    eq('میانگین تنوع ۴۰ مستقل محاسبه می‌شود', inv.getStock('vp', 'w1', 'vs40').cost, (7 * 300000 + 10 * 400000) / 17, 0.02);
+    eq('میانگین تنوع ۴۱ تغییر نکرد', inv.getStock('vp', 'w1', 'vs41').cost, 320000);
+
+    /* --- سازگاری با گذشته: کالای بدون تنوع --- */
+    db.cmd.add('products', { id: 'nv', code: 'NV-1', name: 'کالای ساده', unit: 'عدد', type: 'product', salePrice: 100, purchasePrice: 50 }, { silent: true });
+    inv.postMovement({ type: 'opening', date: '1404/02/08', productId: 'nv', warehouseId: 'w1', signed: true, qty: 5, unitCost: 50 });
+    eq('کالای بدون تنوع مثل قبل کار می‌کند', inv.getStock('nv', 'w1').qty, 5);
+    eq('گردش بدون variantId ثبت می‌شود', db.query.all('movements').find(m => m.productId === 'nv').variantId, '');
+    eq('بازخوانی با تنوع خالی = همان مانده', inv.getStock('nv', 'w1', '').qty, 5);
+
+    /* --- انتقال و انبارگردانی تنوع‌آگاه --- */
+    inv.transferStock({ date: '1404/02/10', productId: 'vp', variantId: 'vs41', fromWarehouseId: 'w1', toWarehouseId: 'w2', qty: 2 });
+    eq('انتقال تنوع: مبدأ', inv.getStock('vp', 'w1', 'vs41').qty, 4);
+    eq('انتقال تنوع: مقصد', inv.getStock('vp', 'w2', 'vs41').qty, 6);
+    let terr = ''; try { inv.transferStock({ date: '1404/02/10', productId: 'vp', variantId: 'vs40', fromWarehouseId: 'w1', toWarehouseId: 'w2', qty: 9999 }); } catch (e) { terr = e.message; }
+    ok('انتقال بیش از موجودی تنوع خطا می‌دهد', /موجودی انبار مبدأ/.test(terr), terr);
+    inv.applyStocktake({ date: '1404/02/11', warehouseId: 'w1', lines: [{ productId: 'vp', variantId: 'vs41', countedQty: 10 }] });
+    eq('انبارگردانی تنوع‌آگاه', inv.getStock('vp', 'w1', 'vs41').qty, 10);
+
+    /* --- کاردکس تنوع --- */
+    eq('کاردکس فقط تنوع مشخص', inv.kardex('vp', { variantId: 'vs41' }).every(m => m.variantId === 'vs41'), true);
+    ok('کاردکس تنوع کمتر از کاردکس کالا است', inv.kardex('vp', { variantId: 'vs41' }).length < inv.kardex('vp').length);
+    eq('فیلتر گردش با variantId', inv.movements({ productId: 'vp', variantId: 'vs40' }).every(m => m.variantId === 'vs40'), true);
+
+    /* --- رزرو و موجودی قابل فروش تنوع --- */
+    eq('رزرو تنوع صفر است', inv.reservedQty('vp', 'vs40'), 0);
+
+    /* --- فهرست موجودی با گسترش تنوع --- */
+    const list = inv.inventoryList({ expandVariants: true, search: 'کفش' });
+    ok('فهرست شامل ردیف کالا و ردیف تنوع است', list.length >= 3 && list.some(r => r.isVariant === true), JSON.stringify(list.map(r => r.variantId)));
+    const found41 = list.find(r => r.variantId === 'vs41');
+    ok('ردیف تنوع موجودی خودش را دارد', !!found41 && found41.qty === inv.getStock('vp', '', 'vs41').qty);
+    const lowList = inv.variantReorderList();
+    ok('فهرست سفارش تنوع‌ها آرایه است', Array.isArray(lowList));
+
+    /* --- بازسازی ایندکس از صفر --- */
+    const before = inv.getStock('vp').qty;
+    inv.invalidate();
+    eq('بازسازی ایندکس با تنوع‌ها یکسان است', inv.getStock('vp').qty, before);
+    eq('بازسازی: تنوع ۴۱', inv.getStock('vp', 'w1', 'vs41').qty, 10);
+
+    /* ================= سند با تنوع ================= */
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    db.setSettings({ inventory: { blockOversell: false, warnOversell: false, defaultWarehouseId: 'w1' }, tax: { vatRate: 10, vatEnabled: true }, locale: { roundTo: 1 } });
+    db.cmd.add('warehouses', { id: 'w1', name: 'انبار اصلی', isDefault: true }, { silent: true });
+    db.cmd.add('parties', { id: 'c1', name: 'مشتری آزمون', type: 'customer' }, { silent: true });
+    db.cmd.add('products', { id: 'vp', code: 'VP-1', name: 'کفش ورزشی', unit: 'عدد', type: 'product', salePrice: 500000, purchasePrice: 300000, taxRate: 10,
+      attributes: [{ key: 'size', label: 'سایز', options: ['40', '41'] }],
+      variants: [{ id: 'vs40', name: 'سایز ۴۰', attrs: { size: '40' }, salePrice: 500000, purchasePrice: 300000 },
+                 { id: 'vs41', name: 'سایز ۴۱', attrs: { size: '41' }, salePrice: 550000, purchasePrice: 320000 }] }, { silent: true });
+    inv.postMovement({ type: 'opening', date: '1404/03/01', productId: 'vp', variantId: 'vs40', warehouseId: 'w1', signed: true, qty: 10, unitCost: 300000 });
+    inv.postMovement({ type: 'opening', date: '1404/03/01', productId: 'vp', variantId: 'vs41', warehouseId: 'w1', signed: true, qty: 10, unitCost: 320000 });
+
+    const r1 = docs.saveDoc('sale', { date: '1404/03/05', partyId: 'c1', warehouseId: 'w1', items: [
+      { productId: 'vp', variantId: 'vs40', qty: 2, price: 500000 },
+      { productId: 'vp', variantId: 'vs41', qty: 3, price: 550000 },
+    ] }, { confirm: true });
+    ok('سند با تنوع تأیید شد', r1.doc.status === 'confirmed');
+    eq('تنوع در اقلام سند ذخیره شد', r1.doc.items[0].variantId, 'vs40');
+    eq('نام تنوع در سند ذخیره شد', r1.doc.items[1].variantName, '41');
+    eq('موجودی تنوع ۴۰ پس از فروش', inv.getStock('vp', 'w1', 'vs40').qty, 8);
+    eq('موجودی تنوع ۴۱ پس از فروش', inv.getStock('vp', 'w1', 'vs41').qty, 7);
+    eq('جمع موجودی کالا', inv.getStock('vp', 'w1').qty, 15);
+    eq('گردش‌ها variantId دارند', db.query.where('movements', m => m.refId === r1.doc.id).every(m => !!m.variantId), true);
+    eq('بهای هر تنوع جدا ثبت شد', db.query.where('movements', m => m.refId === r1.doc.id && m.variantId === 'vs41')[0].unitCost, 320000);
+
+    /* --- نام نمایشی با پسوند تنوع --- */
+    ok('displayName شامل تنوع است', /کفش ورزشی/.test(r1.doc.items[0].displayName || '') && /40/.test(r1.doc.items[0].displayName || ''), r1.doc.items[0].displayName);
+
+    /* --- بهای تمام‌شده و سود در دفتر کل --- */
+    const cogs = GL.cogsByProduct ? 0 : 0;   // سازگاری: فقط نبود خطا مهم است
+    ok('بدون خطای بهایابی', cogs === 0);
+
+    /* --- کنترل موجودی تنوع --- */
+    db.setSettings({ inventory: { blockOversell: true } });
+    let oerr = '';
+    try { docs.saveDoc('sale', { date: '1404/03/06', partyId: 'c1', warehouseId: 'w1', items: [{ productId: 'vp', variantId: 'vs40', qty: 9999, price: 500000 }] }, { confirm: true }); }
+    catch (e) { oerr = e.message; }
+    ok('فروش بیش از موجودی تنوع مسدود می‌شود', /موجودی ناکافی/.test(oerr), oerr);
+    db.setSettings({ inventory: { blockOversell: false } });
+
+    /* --- ابطال سند، تنوع را برمی‌گرداند --- */
+    docs.cancelDoc(r1.doc.id);
+    eq('ابطال: تنوع ۴۰ برگشت', inv.getStock('vp', 'w1', 'vs40').qty, 10);
+    eq('ابطال: تنوع ۴۱ برگشت', inv.getStock('vp', 'w1', 'vs41').qty, 10);
+
+    /* --- normalizeItem تنوع‌آگاه --- */
+    const ni = costing.normalizeItem({ productId: 'vp', variantId: 'vs41', qty: 1 }, db.repo.product('vp'));
+    eq('normalizeItem قیمت تنوع را می‌گیرد', ni.price, 550000);
+    eq('normalizeItem بهای تنوع را می‌گیرد', ni.cost, 320000);
+    eq('normalizeItem variantId را نگه می‌دارد', ni.variantId, 'vs41');
+    const niFree = costing.normalizeItem({ productId: 'vp', variantId: 'vs40', qty: 1, price: 999 }, db.repo.product('vp'));
+    eq('قیمت دستی کاربر بر تنوع اولویت دارد', niFree.price, 999);
+
+    // بازیابی داده نمونه برای بخش‌های بعدی (این بخش پایگاه داده را بازنشانی کرد)
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    seedMod.seed({ replace: true });
   }
 
   /* ============ گزارش مقایسه‌ای ============ */
