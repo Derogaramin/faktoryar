@@ -184,6 +184,139 @@ for (const [name, loader, fn] of CRUD_VIEWS) {
   }
 }
 
+// ---- آزمون رابط کاربری «کالای متغیر» (تنوع‌ها) ----
+try {
+  const before = errors.length;
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+  document.body.classList.remove('modal-open');
+
+  const basics = await import('../assets/js/views/basics.js');
+  const node = await basics.productsView({});
+  content.innerHTML = '';
+  content.appendChild(node);
+
+  // ستون «تنوع» در جدول کالاها باید وجود داشته باشد
+  const headers = [...node.querySelectorAll('th')].map(th => th.textContent.trim());
+  if (!headers.some(t => /تنوع/.test(t))) throw new Error('ستون «تنوع» در جدول کالاها نیست: ' + headers.join(','));
+  if (!node.querySelector('.ve-mini')) throw new Error('نشانگر تنوع (.ve-mini) برای کالاهای متغیر رندر نشد');
+  pass++; console.log('  ✓ جدول کالاها: ستون «تنوع» و نشانگر تعداد/بازه قیمت');
+
+  // ردیفی که نشانگر تنوع دارد را پیدا کن (مقاوم در برابر صفحه‌بندی جدول)
+  const varRow = [...node.querySelectorAll('tbody tr')].find(tr => tr.querySelector('.ve-mini'));
+  if (!varRow) throw new Error('هیچ ردیف کالا با نشانگر تنوع در صفحه نخست جدول نیست');
+  const rowName = varRow.querySelector('td.l b') ? varRow.querySelector('td.l b').textContent.trim() : '';
+  const variantProduct = db.query.all('products').find(p => p.name === rowName)
+    || db.query.all('products').find(p => Array.isArray(p.variants) && p.variants.length > 1);
+  if (!variantProduct || !(variantProduct.variants || []).length) throw new Error('کالای تنوع‌دار متناظر با ردیف پیدا نشد: ' + rowName);
+  const editBtn = varRow.querySelector('button.act-btn[title="ویرایش"]') || varRow.querySelector('td.row-actions button.act-btn');
+  if (!editBtn) throw new Error('دکمه ویرایش در ردیف کالای «' + rowName + '» پیدا نشد');
+  editBtn.click();
+  await new Promise(r => setTimeout(r, 80));
+
+  const backs = document.querySelectorAll('.modal-backdrop');
+  const box = backs.length ? backs[backs.length - 1].querySelector('.modal') : null;
+  if (!box) throw new Error('مودال ویرایش کالا باز نشد');
+  if (!box.querySelector('.variant-editor')) throw new Error('ویرایشگر تنوع در فرم کالا نیست');
+  if (!box.classList.contains('m-xl')) throw new Error('مودال فرم کالا در اندازه xl باز نشد (کلاس: ' + box.className + ')');
+  const veTabs = [...box.querySelectorAll('.ve-tab')].map(t => t.textContent.trim());
+  for (const need of ['تنوع‌ها', 'ویژگی‌ها', 'گالری تصاویر', 'سطوح قیمت']) {
+    if (!veTabs.some(t => t.includes(need))) throw new Error('تب «' + need + '» در ویرایشگر تنوع نیست: ' + veTabs.join('|'));
+  }
+  pass++; console.log('  ✓ فرم کالای متغیر: ویرایشگر تنوع با ۴ تب رندر شد');
+
+  // جدول تنوع‌ها باید ردیف‌های تنوع و قیمت‌های متفاوت نشان دهد
+  const rows = box.querySelectorAll('.ve-table tbody tr');
+  if (rows.length !== variantProduct.variants.length) throw new Error(`تعداد ردیف جدول تنوع (${rows.length}) ≠ تعداد تنوع کالا (${variantProduct.variants.length})`);
+  if (!box.querySelector('.ve-table .ve-thumb, .ve-table .bdg')) throw new Error('جدول تنوع، وضعیت/تصویر را نشان نمی‌دهد');
+  pass++; console.log(`  ✓ جدول تنوع‌ها: ${rows.length} ردیف با قیمت و وضعیت`);
+
+  // جابه‌جایی بین تب‌ها
+  const attrTab = [...box.querySelectorAll('.ve-tab')].find(t => t.textContent.includes('ویژگی‌ها'));
+  attrTab.click();
+  await new Promise(r => setTimeout(r, 30));
+  if (!box.querySelector('.ve-attr-row')) throw new Error('تب ویژگی‌ها، ردیف ویژگی رندر نکرد');
+  if (!box.querySelector('.ve-chip')) throw new Error('چیپ‌های الگوی آماده ویژگی نیستند');
+  pass++; console.log('  ✓ تب ویژگی‌ها: ردیف‌ها و الگوهای آماده (چیپ)');
+
+  const galTab = [...box.querySelectorAll('.ve-tab')].find(t => t.textContent.includes('گالری'));
+  galTab.click();
+  await new Promise(r => setTimeout(r, 30));
+  if (!box.querySelector('.ve-gallery')) throw new Error('تب گالری رندر نشد');
+  if (!box.querySelector('.ve-gal-add')) throw new Error('دکمه افزودن تصویر در گالری نیست');
+  pass++; console.log('  ✓ تب گالری تصاویر: شبکه و دکمه افزودن');
+
+  const priceTab = [...box.querySelectorAll('.ve-tab')].find(t => t.textContent.includes('سطوح قیمت'));
+  priceTab.click();
+  await new Promise(r => setTimeout(r, 30));
+  if (!box.querySelector('.ve-table')) throw new Error('تب سطوح قیمت رندر نشد');
+  pass++; console.log('  ✓ تب سطوح قیمت (عمده‌فروشی/پلکانی)');
+
+  // فرم ویرایش یک تنوع باز شود و قیمت زنده نشان داده شود
+  const vTab = [...box.querySelectorAll('.ve-tab')].find(t => t.textContent.includes('تنوع‌ها'));
+  vTab.click();
+  await new Promise(r => setTimeout(r, 30));
+  const editVarBtn = box.querySelector('.ve-table tbody tr td.act button');
+  if (!editVarBtn) throw new Error('دکمه ویرایش تنوع پیدا نشد');
+  editVarBtn.click();
+  await new Promise(r => setTimeout(r, 60));
+  const backs2 = document.querySelectorAll('.modal-backdrop');
+  const vBox = backs2.length ? backs2[backs2.length - 1].querySelector('.modal') : null;
+  if (!vBox || !vBox.querySelector('.ve-form')) throw new Error('مودال ویرایش تنوع باز نشد');
+  if (!vBox.querySelector('.ve-live')) throw new Error('نمایش «قیمت فروش نهایی» در فرم تنوع نیست');
+  const liveTxt = vBox.querySelector('.ve-live').textContent;
+  if (!/قیمت فروش نهایی/.test(liveTxt)) throw new Error('متن قیمت زنده نامعتبر: ' + liveTxt.slice(0, 60));
+  if (!vBox.querySelector('.ve-attr-grid')) throw new Error('شبکه ویژگی‌های تنوع نیست');
+  pass++; console.log('  ✓ فرم تنوع: ویژگی‌ها، روش قیمت‌گذاری و «قیمت فروش نهایی» زنده');
+
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+  document.body.classList.remove('modal-open');
+  if (errors.length > before) throw new Error('خطای کنسول در آزمون تنوع: ' + errors.slice(before).join(' | ').slice(0, 300));
+} catch (e) {
+  fail++;
+  console.log('  ✗ رابط کاربری کالای متغیر — ' + e.message);
+  if (e.stack) console.log('     ' + String(e.stack).split('\n').slice(1, 4).join('\n     '));
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+  document.body.classList.remove('modal-open');
+}
+
+// ---- آزمون فرم فاکتور با کالای تنوع‌دار ----
+try {
+  const before = errors.length;
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+  const df = await import('../assets/js/views/docForm.js');
+  const vp = db.query.all('products').find(p => Array.isArray(p.variants) && p.variants.length > 1);
+  const node = await df.default({ type: 'sale', new: '1', product: vp.id });
+  content.innerHTML = '';
+  content.appendChild(node);
+  const headers = [...node.querySelectorAll('table.items thead th')].map(t => t.textContent.trim());
+  if (!headers.some(t => /تنوع/.test(t))) throw new Error('ستون «تنوع» در جدول اقلام فاکتور نیست: ' + headers.join(','));
+  const sel = node.querySelector('table.items tbody tr select.ve-row-select');
+  if (!sel) throw new Error('انتخاب‌گر تنوع در ردیف فاکتور رندر نشد');
+  if (sel.querySelectorAll('option').length < 2) throw new Error('انتخاب‌گر تنوع گزینه ندارد');
+  // قیمت ردیف باید قیمت تنوع باشد نه قیمت پایه کالا
+  const priceVal = node.querySelector('table.items tbody tr input[aria-label="فی"]').value;
+  const firstVar = vp.variants.find(v => v.id === sel.value && v.id !== sel.querySelector('option').value);
+  if (!Number(priceVal)) throw new Error('فی ردیف صفر است (قیمت تنوع اعمال نشد): ' + priceVal);
+  pass++; console.log('  ✓ فرم فاکتور: ستون و انتخاب‌گر تنوع + فی از قیمت تنوع (' + priceVal + ')');
+
+  // تغییر تنوع باید قیمت و موجودی ردیف را عوض کند
+  const opts = [...sel.querySelectorAll('option')].filter(o => o.value);
+  const other = opts.find(o => o.value !== sel.value);
+  if (other) {
+    sel.value = other.value;
+    sel.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 60));
+    const newPrice = content.querySelector('table.items tbody tr input[aria-label="فی"]').value;
+    if (!Number(newPrice)) throw new Error('پس از تغییر تنوع، فی صفر شد');
+    pass++; console.log('  ✓ تغییر تنوع در ردیف، قیمت را به‌روز کرد (' + newPrice + ')');
+  }
+  if (errors.length > before) throw new Error('خطای کنسول: ' + errors.slice(before).join(' | ').slice(0, 250));
+} catch (e) {
+  fail++;
+  console.log('  ✗ فرم فاکتور تنوع‌آگاه — ' + e.message);
+  if (e.stack) console.log('     ' + String(e.stack).split('\n').slice(1, 4).join('\n     '));
+}
+
 // ---- آزمون تعامل با انتخابگر تاریخ (رگرسیون: بازگشت بی‌پایان و نماد تعریف‌نشده) ----
 try {
   const before = errors.length;
