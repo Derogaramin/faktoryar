@@ -9,6 +9,11 @@
 
 declare(strict_types=1);
 
+// پیکربندی (ثابت‌ها) باید پیش از این فایل بارگذاری شود؛ در آزمون یکپارچگی
+// integration-config.php به‌جای server/config.php کپی می‌شود. اگر api.php مستقیم
+// اجرا شود هم اینجا config.php را می‌خوانیم تا ثابت‌ها تعریف‌شده باشند.
+require_once __DIR__ . '/config.php';
+
 final class Db
 {
     private static ?PDO $pdo = null;
@@ -80,9 +85,40 @@ final class Db
         return $s;
     }
 
+    /**
+     * شمارش جای‌نگهدارهای `?` در یک پرس‌وجو (خارج از رشته‌های نقل‌قولی).
+     * ترجمه MySQL→SQLite ممکن است جای‌نگهدارها را حذف کند (مثل information_schema)؛
+     * در آن صورت مقیدکردن پارامتر اضافی خطای «column index out of range» می‌دهد.
+     */
+    private static function countPlaceholders(string $sql): int
+    {
+        $n = 0;
+        $inStr = false;
+        $len = strlen($sql);
+        for ($i = 0; $i < $len; $i++) {
+            $c = $sql[$i];
+            if ($c === "'" || $c === '"') {
+                // '' یا "" = نقل‌قول فرار داخل رشته
+                if ($inStr && $i + 1 < $len && $sql[$i + 1] === $c) { $i++; continue; }
+                $inStr = !$inStr;
+                continue;
+            }
+            if (!$inStr && $c === '?') { $n++; }
+        }
+        return $n;
+    }
+
     public static function run(string $sql, array $params = []): PDOStatement
     {
-        $st = self::pdo()->prepare(self::translate($sql));
+        $translated = self::translate($sql);
+        $st = self::pdo()->prepare($translated);
+
+        // اگر ترجمه جای‌نگهدارها را حذف کرد، فقط تا همان تعداد مقید کن
+        $have = self::countPlaceholders($translated);
+        if ($params && $have < count($params)) {
+            $params = array_slice(array_values($params), 0, $have);
+        }
+
         foreach ($params as $k => $v) {
             $key = is_int($k) ? $k + 1 : $k;
             $type = is_int($v) ? PDO::PARAM_INT : (is_bool($v) ? PDO::PARAM_BOOL : PDO::PARAM_STR);
