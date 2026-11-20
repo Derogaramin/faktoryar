@@ -392,6 +392,13 @@ final class Api
         if (!is_array($data)) {
             self::fail('پشتیبان قابل خواندن نیست', 500);
         }
+        // رفع V-16: ثبت رویداد backup_pull در لاگ حسابرسی (این عملیات حساس است:
+        // کل داده‌ی مالی کسب‌وکار دانلود می‌شود).
+        $sess = Auth::sessionInfo();
+        $sessUser = $sess['valid'] ? Auth::currentUser() : null;
+        if ($sessUser) {
+            Auth::audit((string)$sessUser['username'], 'backup_pull', (int)$sessUser['id'], 'backup', ['backupId' => $id], true);
+        }
         return ['payload' => $data, 'pulledAt' => date('c')];
     }
 

@@ -65,13 +65,16 @@ final class Auth
         $user = Db::one('SELECT * FROM fk_users WHERE username = ? LIMIT 1', [$username]);
         if (!$user || !self::verifyPassword($password, (string)$user['password_hash'])) {
             // پیام یکسان برای جلوگیری از کشف نام کاربری
+            self::audit((string)$username, 'failed_login', null, null, ['reason' => 'bad_credentials'], false);
             Api::fail('نام کاربری یا گذرواژه نادرست است', 401);
         }
         if ((int)$user['active'] !== 1) {
+            self::audit((string)$username, 'failed_login', null, null, ['reason' => 'inactive'], false);
             Api::fail('این کاربر غیرفعال شده است', 403);
         }
         $token = self::issueToken((string)$user['id'], (string)$user['role'], (string)$user['username']);
         Db::run('UPDATE fk_users SET last_login_at = NOW(), login_count = login_count + 1 WHERE id = ?', [$user['id']]);
+        self::audit((string)$username, 'login', (int)$user['id'], null, ['role' => (string)$user['role']], true);
         return [
             'token' => $token,
             'user' => [
@@ -79,9 +82,33 @@ final class Auth
                 'username' => $user['username'],
                 'name' => $user['name'],
                 'role' => $user['role'],
+                'mustChangePassword' => (int)$user['must_change_password'] === 1,
             ],
             'expiresAt' => date('c', time() + TOKEN_TTL),
         ];
+    }
+
+    /**
+     * ثبت رویداد در fk_audit_log (رفع V-16).
+     * اگر جدول وجود نداشت (مثلاً پیش از migrate)، خطا خاموش بلعیده می‌شود
+     * تا جلوی ورود کاربر را نگیرد. در نصب‌های جدید، schema.sql این جدول را می‌سازد.
+     */
+    public static function audit(string $username, string $action, ?int $userId = null, ?string $entity = null, ?array $detail = null, bool $ok = true): void
+    {
+        try {
+            $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+            $deviceId = substr((string)($_SERVER['HTTP_X_DEVICE_ID'] ?? ''), 0, 64) ?: 'unknown';
+            Db::run(
+                'INSERT INTO fk_audit_log (at, user_id, username, device_id, ip, action, entity, detail, ok) VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$userId, $username, $deviceId, $ip, $action, $entity, $detail ? json_encode($detail, JSON_UNESCAPED_UNICODE) : null, $ok ? 1 : 0]
+            );
+        } catch (Throwable $e) {
+            // جدول ممکن است وجود نداشته باشد (نصب قدیمی)؛ لاگ حسابرسی نباید جلوی
+            // عملیات اصلی را بگیرد. در DEBUG_MODE خطا چاپ می‌شود.
+            if (defined('DEBUG_MODE') && DEBUG_MODE) {
+                error_log('[audit] ' . $e->getMessage());
+            }
+        }
     }
 
     public static function verifyPassword(string $plain, string $hash): bool
@@ -208,7 +235,12 @@ final class Auth
     {
         $token = self::bearerToken();
         if ($token !== '') {
+            $parsed = self::parseToken($token);
             Db::run('UPDATE fk_tokens SET revoked_at = NOW() WHERE token_hash = ?', [hash('sha256', $token)]);
+            if ($parsed) {
+                $uid = (int)($parsed['uid'] ?? 0) ?: null;
+                self::audit((string)($parsed['user'] ?? ''), 'logout', $uid, null, null, true);
+            }
             return true;
         }
         return false;

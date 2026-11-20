@@ -114,6 +114,33 @@ CREATE TABLE `fk_backups` (
   KEY `ix_device_created` (`device_id`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ---------------------------------------------------------------------
+-- ۶) لاگ حسابرسی (رفع V-16)
+-- ---------------------------------------------------------------------
+-- در نسخه‌های پیشین، لاگ‌ها فقط در localStorage کلاینت ذخیره می‌شدند و قابل
+-- دستکاری/حذف توسط مهاجم محلی بودند. این جدول برای ذخیره‌ی رویدادهای امنیتی
+-- مهم (login، logout، failed_login، backup_pull، bulk_delete) سمت سرور است.
+-- کلاینت در آینده با action=audit_log رویدادهای مهم را به این جدول می‌فرستد.
+DROP TABLE IF EXISTS `fk_audit_log`;
+CREATE TABLE `fk_audit_log` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `at`         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `user_id`    INT UNSIGNED DEFAULT NULL COMMENT 'fk_users.id؛ NULL برای رویدادهای پیش از ورود',
+  `username`   VARCHAR(64)  NOT NULL DEFAULT '' COMMENT 'نام کاربری در زمان رویداد (حتی اگر کاربر حذف شود)',
+  `device_id`  VARCHAR(64)  NOT NULL DEFAULT 'unknown',
+  `ip`         VARCHAR(45)  DEFAULT NULL,
+  `action`     VARCHAR(48)  NOT NULL COMMENT 'login|logout|failed_login|backup_pull|backup_push|sync|bulk_delete|role_change|password_change',
+  `entity`     VARCHAR(32)  DEFAULT NULL COMMENT 'نوع موجودیت در صورت مرتبط بودن',
+  `entity_id`  VARCHAR(64)  DEFAULT NULL COMMENT 'شناسه رکورد در صورت مرتبط بودن',
+  `detail`     TEXT         DEFAULT NULL COMMENT 'توضیحات اضافی JSON یا متن',
+  `ok`         TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1=موفق، 0=ناموفق (مثلاً failed_login)',
+  PRIMARY KEY (`id`),
+  KEY `ix_audit_user_time` (`user_id`, `at`),
+  KEY `ix_audit_action_time` (`action`, `at`),
+  KEY `ix_audit_at` (`at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='لاگ حسابرسی سمت سرور برای رویدادهای امنیتی مهم';
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =====================================================================
