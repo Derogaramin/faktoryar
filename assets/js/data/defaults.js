@@ -1,6 +1,7 @@
 /**
  * فاکتوریار — مقادیر پیش‌فرض تنظیمات و ثابت‌های سامانه
  */
+import { DEFAULT_HARDWARE_SETTINGS } from '../services/hardware.js';
 
 export const DEFAULT_SETTINGS = {
   company: {
@@ -46,6 +47,10 @@ export const DEFAULT_SETTINGS = {
     expense: { pattern: 'EXP-{year}-{seq:3}', prefix: 'EXP', pad: 3, resetYearly: true },
     cheque: { pattern: 'CH-{year}-{seq:4}', prefix: 'CH', pad: 4, resetYearly: true },
     journal: { pattern: 'J-{year}-{seq:4}', prefix: 'J', pad: 4, resetYearly: true },
+    installment: { pattern: 'INS-{year}-{seq:4}', prefix: 'INS', pad: 4, resetYearly: true },
+    loan: { pattern: 'LN-{year}-{seq:4}', prefix: 'LN', pad: 4, resetYearly: true },
+    campaign: { pattern: 'CMP-{year}-{seq:3}', prefix: 'CMP', pad: 3, resetYearly: true },
+    letter: { pattern: 'LTR-{year}-{seq:4}', prefix: 'LTR', pad: 4, resetYearly: true },
   },
   print: {
     paper: 'A4',
@@ -105,6 +110,8 @@ export const DEFAULT_SETTINGS = {
     enabled: false, apiKey: '', endpoint: 'https://api.tax.gov.ir', mode: 'test',
     sellerTin: '', sellerEin: '', autoSend: false, currency: 'IRR', version: '2',
   },
+  // سخت‌افزار: بارکدخوان، ترازوی دیجیتال، پرینتر فروشگاهی، کارتخوان
+  hardware: JSON.parse(JSON.stringify(DEFAULT_HARDWARE_SETTINGS)),
 };
 
 /* --------- ثابت‌های دامنه --------- */
@@ -224,9 +231,9 @@ export const ACCOUNT_TYPES = {
 /** سطوح دسترسی هر نقش (کلیدهای منطقی) */
 export const PERMISSIONS = {
   admin: ['*'],
-  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'ledger', 'assets', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'settings:view'],
+  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'installments', 'loans', 'ledger', 'assets', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'hardware', 'settings:view'],
   warehouse: ['dashboard', 'inventory', 'stock', 'stocktake', 'products:view', 'production:view', 'reports:inventory'],
-  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view', 'cheques:view'],
+  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view', 'cheques:view', 'installments:view', 'hardware:view'],
   viewer: ['dashboard', 'reports'],
 };
 
@@ -257,7 +264,8 @@ export const ROUTE_PERMISSIONS = {
   products: 'products', categories: 'products', parties: 'parties',
 
   cheques: 'cheques', ledger: 'ledger', mouodian: 'mouodian', assets: 'assets',
-  settings: 'settings', data: 'data', users: 'users', logs: 'logs',
+  installments: 'installments', loans: 'loans',
+  settings: 'settings', hardware: 'hardware', data: 'data', users: 'users', logs: 'logs',
   guide: 'guide', about: 'guide',
 };
 
