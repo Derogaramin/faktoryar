@@ -204,6 +204,30 @@ export function addDays(str, n) {
   return jFormat(d);
 }
 
+/**
+ * افزودن ماه شمسی به یک تاریخ (با مهار روز در انتهای ماه).
+ * نمونه: ۱۴۰۴/۱۱/۳۰ + ۱ ماه → ۱۴۰۴/۱۲/۲۹ (اسفند ۲۹ روز دارد)
+ * @param {string} str تاریخ شمسی
+ * @param {number} n تعداد ماه (می‌تواند منفی باشد)
+ * @returns {string}
+ */
+export function addMonths(str, n) {
+  const j = parseJalali(str);
+  if (!j) return str;
+  const total = j.jy * 12 + (j.jm - 1) + Math.trunc(toNumberLike(n));
+  let jy = Math.floor(total / 12);
+  let jm = (total % 12) + 1;
+  if (jm <= 0) { jm += 12; jy -= 1; }
+  const len = jMonthLength(jy, jm);
+  const jd = Math.min(j.jd, len);
+  return `${jy}/${pad(jm)}/${pad(jd)}`;
+}
+
+/** افزودن سال شمسی (۲۹ اسفند در سال کبیسه به ۲۹ یا ۳۰ مهار می‌شود) */
+export function addYears(str, n) { return addMonths(str, Math.trunc(toNumberLike(n)) * 12); }
+
+function toNumberLike(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+
 export function jalaliStr(j) { return `${j.jy}/${pad(j.jm)}/${pad(j.jd)}`; }
 
 /** شروع/پایان ماه شمسی جاری */
