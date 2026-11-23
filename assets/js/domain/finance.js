@@ -14,7 +14,8 @@ export function addFinance(data) {
   const type = data.type;
   if (!FINANCE_TYPES[type]) throw new Error('نوع تراکنش نامعتبر');
   if (toNumber(data.amount) <= 0) throw new Error('مبلغ باید بزرگ‌تر از صفر باشد');
-  if ((type === 'receipt' || type === 'payment') && !data.partyId) throw new Error('انتخاب طرف حساب الزامی است');
+  // استثنا: تراکنش‌های مربوط به وام، طرف حسابشان خودِ وام (بانک/گیرنده) است
+  if ((type === 'receipt' || type === 'payment') && !data.partyId && !data.loanId) throw new Error('انتخاب طرف حساب الزامی است');
   assertOpen(data.date || jFormat(new Date()), 'ثبت تراکنش مالی');
 
   const docNumber = data.docNumber || nextDocNumber(type, data.date).docNumber;
@@ -34,6 +35,11 @@ export function addFinance(data) {
     note: data.note || '',
     chequeId: data.chequeId || '',
     bounce: !!data.bounce,
+    // ارجاع به وام (برای نگاشت درست در دفتر کل)
+    loanId: data.loanId || '',
+    loanPart: data.loanPart || '',           // principal | installment | fee
+    loanInstallmentNos: Array.isArray(data.loanInstallmentNos) ? data.loanInstallmentNos : [],
+    installmentId: data.installmentId || '',  // ارجاع به قرارداد فروش اقساطی
     auto: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
