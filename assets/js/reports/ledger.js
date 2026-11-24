@@ -26,15 +26,18 @@ export const DEFAULT_COA = [
   { code: '1200', name: 'موجودی کالا', type: 'asset', nature: 'debit' },
   { code: '1300', name: 'مالیات بر ارزش افزوده خرید (اعتبار)', type: 'asset', nature: 'debit' },
   { code: '1500', name: 'استهلاک انباشته دارایی ثابت', type: 'asset', nature: 'credit' },
+  { code: '1600', name: 'تسهیلات اعطایی (وام‌های داده‌شده)', type: 'asset', nature: 'debit' },
   { code: '2100', name: 'حساب‌های پرداختنی تجاری', type: 'liability', nature: 'credit' },
   { code: '2150', name: 'اسناد پرداختنی (چک)', type: 'liability', nature: 'credit' },
   { code: '2200', name: 'مالیات بر ارزش افزوده فروش', type: 'liability', nature: 'credit' },
   { code: '2600', name: 'سایر پرداختنی‌ها و هزینه‌های معوق', type: 'liability', nature: 'credit' },
+  { code: '2700', name: 'تسهیلات مالی دریافتنی (وام‌های گرفته‌شده)', type: 'liability', nature: 'credit' },
   { code: '3100', name: 'سرمایه', type: 'equity', nature: 'credit' },
   { code: '3900', name: 'تعدیلات و مانده‌های ابتدای دوره', type: 'equity', nature: 'credit' },
   { code: '4100', name: 'درآمد فروش', type: 'revenue', nature: 'credit' },
   { code: '4150', name: 'برگشت از فروش و تخفیفات', type: 'revenue', nature: 'debit' },
   { code: '4200', name: 'سایر درآمدها', type: 'revenue', nature: 'credit' },
+  { code: '4300', name: 'سود تسهیلات اعطایی', type: 'revenue', nature: 'credit' },
   { code: '5100', name: 'خرید کالا و تفاوت بها', type: 'cogs', nature: 'debit' },
   { code: '5200', name: 'بهای تمام‌شده کالای فروش‌رفته', type: 'cogs', nature: 'debit' },
   { code: '5300', name: 'هزینه حمل فروش', type: 'cogs', nature: 'debit' },
@@ -266,7 +269,10 @@ export function entries({ from = '', to = '', includeOpening = true } = {}) {
     const cash = cashCode(f.accountId);
     const chq = chequeSideCodes(f.chequeId);
     let lines = [];
-    if (f.type === 'receipt') lines = [L(cash, amount, 0), L(chq || '1100', 0, amount, repo.partyName(f.partyId))];
+    if (f.loanId) {
+      lines = loanFinanceLines(f, amount, cash);
+    }
+    else if (f.type === 'receipt') lines = [L(cash, amount, 0), L(chq || '1100', 0, amount, repo.partyName(f.partyId))];
     else if (f.type === 'payment') lines = [L(chq || '2100', amount, 0, repo.partyName(f.partyId)), L(cash, 0, amount)];
     else if (f.type === 'expense') lines = [L(EXPENSE_CODE[f.category] || '6950', amount, 0, f.category || ''), L(cash, 0, amount)];
     else if (f.type === 'income') lines = [L(cash, amount, 0), L('4200', 0, amount, f.category || '')];
@@ -297,6 +303,60 @@ export function entries({ from = '', to = '', includeOpening = true } = {}) {
 
   out.sort((a, b) => cmp(a.date, b.date) || String(a.no).localeCompare(String(b.no)));
   return out;
+}
+
+/**
+ * نگاشت تراکنش مالیِ مربوط به وام به خطوط دوبل.
+ *  - وام دریافتی: اصل → بدهکار بانک / بستانکار ۲۷۰۰ (تعهد)
+ *                  قسط → بدهکار ۲۷۰۰ (سهم اصل) + ۶۴۰۰ (بهره) / بستانکار بانک
+ *  - وام اعطایی:   اصل → بدهکار ۱۶۰۰ (دارایی) / بستانکار بانک
+ *                  قسط → بدهکار بانک / بستانکار ۱۶۰۰ (سهم اصل) + ۴۳۰۰ (سود)
+ */
+function loanFinanceLines(f, amount, cash) {
+  const loan = query.find('loans', f.loanId);
+  const received = !loan || loan.kind !== 'granted';
+  const liability = '2700', asset = '1600', interestExp = '6400', interestInc = '4300';
+  const who = loan ? (loan.lender || repo.partyName(loan.partyId)) : '';
+
+  if (f.loanPart === 'principal') {
+    return received
+      ? [L(cash, amount, 0, 'دریافت اصل وام'), L(liability, 0, amount, who)]
+      : [L(asset, amount, 0, who), L(cash, 0, amount, 'پرداخت اصل وام اعطایی')];
+  }
+  if (f.loanPart === 'fee') {
+    // کارمزد دریافت وام → هزینه مالی
+    return [L(interestExp, amount, 0, 'کارمزد تسهیلات'), L(cash, 0, amount)];
+  }
+  // قسط: تفکیک اصل و بهره از روی برنامه اقساط
+  let principal = amount, interest = 0;
+  if (loan && Array.isArray(f.loanInstallmentNos) && f.loanInstallmentNos.length) {
+    let pi = 0, ii = 0;
+    for (const no of f.loanInstallmentNos) {
+      const it = (loan.installments || []).find(x => x.no === Number(no));
+      if (!it) continue;
+      const paid = toNumber(it.paid);
+      // سهم این پرداخت از اصل/بهره به نسبت
+      const share = toNumber(it.amount) > 0 ? Math.min(1, paid / toNumber(it.amount)) : 0;
+      pi += toNumber(it.principal) * share;
+      ii += toNumber(it.interest) * share;
+    }
+    if (pi + ii > 0) {
+      const tot = pi + ii;
+      interest = round(amount * ii / tot);
+      principal = round(amount - interest);
+    }
+  }
+  if (received) {
+    const lines = [];
+    if (principal) lines.push(L(liability, principal, 0, who));
+    if (interest) lines.push(L(interestExp, interest, 0, 'بهره تسهیلات'));
+    lines.push(L(cash, 0, amount, 'پرداخت قسط وام'));
+    return lines;
+  }
+  const lines = [L(cash, amount, 0, 'دریافت قسط وام اعطایی')];
+  if (principal) lines.push(L(asset, 0, principal, who));
+  if (interest) lines.push(L(interestInc, 0, interest, 'سود وام اعطایی'));
+  return lines;
 }
 
 /* ---------------- تراز آزمایی ---------------- */
