@@ -595,4 +595,67 @@ export function printStockMovement(movementId) {
   preview(stockMovementHTML(m, repo.product(m.productId)), { title: 'رسید/حواله انبار' });
 }
 
+/**
+ * چاپ برنامه اقساط (قرارداد فروش اقساطی یا وام)
+ * @param {string} id شناسه قرارداد یا وام
+ * @param {'contract'|'loan'} kind
+ */
+export function scheduleSheetHTML(id, kind = 'contract') {
+  const st = settings();
+  const isLoan = kind === 'loan';
+  const rec = isLoan ? query.find('loans', id) : query.find('installmentContracts', id);
+  if (!rec) return '<div class="mut">رکورد یافت نشد</div>';
+  const list = rec.installments || [];
+  const paidSum = list.reduce((a, i) => a + toNumber(i.paid), 0);
+  const totalSum = list.reduce((a, i) => a + toNumber(i.amount), 0);
+  const remaining = Math.max(0, totalSum - paidSum);
+  const who = isLoan ? (rec.lender || ((query.find('parties', rec.partyId) || {}).name || '—')) : ((query.find('parties', rec.partyId) || {}).name || '—');
+  const rows = list.map(i => {
+    const rem = Math.max(0, toNumber(i.amount) - toNumber(i.paid));
+    const status = i.status === 'paid' ? 'پرداخت شده' : i.status === 'waived' ? 'بخشیده شده'
+      : i.status === 'partial' ? 'پرداخت جزئی' : i.status === 'overdue' ? 'سررسید گذشته' : 'در انتظار';
+    return `<tr>
+      <td class="c">${L(i.no)}</td>
+      <td class="c">${L(E(i.dueDate))}</td>
+      <td class="n">${M(i.principal, true)}</td>
+      <td class="n">${M(i.interest, true)}</td>
+      <td class="n">${M(i.amount, true)}</td>
+      <td class="n">${toNumber(i.paid) ? M(i.paid, true) : '—'}</td>
+      <td class="n">${rem ? M(rem, true) : '—'}</td>
+      <td class="c">${E(status)}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="sheet rtl-doc" data-paper="${E(paperKey(st.print.paper || 'A4'))}" dir="rtl">
+    <div class="rep-head">
+      <div><h1>${E(st.company.name)}</h1><div class="rep-title">${isLoan ? 'برنامه بازپرداخت وام' : 'برنامه اقساط فروش'}</div></div>
+      <div class="rep-date small">شماره: <b class="num">${E(rec.docNumber || '')}</b><br>تاریخ چاپ: ${L(jFormat(new Date(), true))}</div>
+    </div>
+    <div class="kv-list" style="margin:10px 0">
+      <div class="kv-item"><span>${isLoan ? (rec.kind === 'received' ? 'وام‌دهنده' : 'گیرنده وام') : 'مشتری'}</span><b>${E(who)}</b></div>
+      <div class="kv-item"><span>تاریخ شروع</span><b class="num">${L(E(rec.startDate))}</b></div>
+      <div class="kv-item"><span>${isLoan ? 'اصل وام' : 'مبلغ قرارداد'}</span><b>${M(isLoan ? rec.principal : rec.amount)}</b></div>
+      ${!isLoan && toNumber(rec.downPayment) ? `<div class="kv-item"><span>پیش‌پرداخت</span><b>${M(rec.downPayment)}</b></div>` : ''}
+      <div class="kv-item"><span>نرخ سود سالانه</span><b>${L(num(rec.annualRate, 1))}٪</b></div>
+      <div class="kv-item"><span>تعداد اقساط</span><b>${L(list.length)}</b></div>
+      <div class="kv-item"><span>پرداخت‌شده</span><b>${M(paidSum)}</b></div>
+      <div class="kv-item"><span>مانده</span><b>${M(remaining)}</b></div>
+    </div>
+    <table class="rep-table"><thead><tr>
+      <th class="c">قسط</th><th class="c">سررسید</th><th class="n">اصل</th><th class="n">سود</th>
+      <th class="n">مبلغ قسط</th><th class="n">پرداخت‌شده</th><th class="n">مانده</th><th class="c">وضعیت</th>
+    </tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="4" class="c b">جمع</td><td class="n b">${M(totalSum, true)}</td>
+      <td class="n b">${M(paidSum, true)}</td><td class="n b">${M(remaining, true)}</td><td></td></tr></tfoot></table>
+    ${rec.collateral ? `<div class="small" style="margin-top:8px">وثیقه: <b>${E(rec.collateral)}</b></div>` : ''}
+    ${rec.guarantor ? `<div class="small">ضامن: <b>${E(rec.guarantor)}</b>${rec.guarantorNationalId ? ' — ' + E(rec.guarantorNationalId) : ''}</div>` : ''}
+    ${rec.note ? `<div class="small" style="margin-top:6px">توضیحات: ${E(rec.note)}</div>` : ''}
+    ${st.print.showSignature ? `<div class="sign-row"><div>امضای مشتری</div><div>امضای فروشنده/مدیر</div></div>` : ''}
+  </div>`;
+}
+
+/** چاپ برنامه اقساط/بازپرداخت وام */
+export function printScheduleSheet(id, kind = 'contract') {
+  preview(scheduleSheetHTML(id, kind), { title: kind === 'loan' ? 'برنامه بازپرداخت وام' : 'برنامه اقساط' });
+}
+
 export { closePreview };
