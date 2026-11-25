@@ -55,6 +55,8 @@ export const NAV = [
     group: 'مالی', items: [
       { key: 'finance', label: 'دریافت و پرداخت', icon: 'cash' },
       { key: 'cheques', label: 'چک‌ها و سررسیدها', icon: 'clock' },
+      { key: 'installments', label: 'فروش اقساطی', icon: 'installment' },
+      { key: 'loans', label: 'وام‌ها', icon: 'loan' },
       { key: 'expenses', label: 'هزینه‌ها', icon: 'wallet' },
       { key: 'accounts', label: 'صندوق و بانک', icon: 'database' },
       { key: 'assets', label: 'دارایی ثابت و استهلاک', icon: 'building' },
@@ -84,6 +86,7 @@ export const NAV = [
   },
   {
     group: 'سامانه', items: [
+      { key: 'hardware', label: 'اتصال سخت‌افزار', icon: 'plug' },
       { key: 'settings', label: 'تنظیمات', icon: 'settings' },
       { key: 'data', label: 'داده، پشتیبان و سرور', icon: 'cloud' },
       { key: 'mouodian', label: 'سامانه مؤدیان', icon: 'shield' },
