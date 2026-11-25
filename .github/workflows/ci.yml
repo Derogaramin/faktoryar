@@ -64,10 +64,64 @@ jobs:
           extensions: pdo, pdo_sqlite, mbstring
       - name: Check PHP syntax
         run: |
-          for f in server/*.php tests/php/*.php; do
+          for f in server/*.php tests/php/*.php tools/cron/*.php; do
             [ -f "$f" ] || continue
             php -l "$f"
           done
       - name: Run PHP integration tests
         run: node tests/php/run-integration.mjs
         continue-on-error: true
+
+  # رفع نقد ۰۱-۸-۱۴: بررسی یکپارچگی vendor/ با SHA256SUMS
+  vendor-integrity:
+    name: Vendor Integrity (SHA256SUMS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify vendor SHA256SUMS
+        run: |
+          cd vendor
+          if [ ! -f SHA256SUMS ]; then
+            echo "✗ SHA256SUMS یافت نشد"
+            exit 1
+          fi
+          # sha256sum -c فایل‌های با # را نادیده می‌گیرد
+          sha256sum -c SHA256SUMS
+          echo "✓ همه‌ی فایل‌های vendor یکپارچه هستند"
+
+  # بررسی امنیتی: مطمئن شویم CHANGE_ME در کد production نیست (فقط در config.php مجاز است)
+  security-scan:
+    name: Security Scan (CHANGE_ME / hardcoded passwords)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for CHANGE_ME outside config.php
+        run: |
+          echo "بررسی CHANGE_ME در فایل‌های غیر از server/config.php..."
+          FOUND=$(grep -rn "CHANGE_ME" --include="*.php" --include="*.js" --include="*.sql" . 2>/dev/null | grep -v "server/config.php" | grep -v "docs/review/" || true)
+          if [ -n "$FOUND" ]; then
+            echo "✗ CHANGE_ME در فایل‌های غیر مجاز یافت شد:"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✓ هیچ CHANGE_ME در خارج از server/config.php نیست"
+      - name: Check for Faktoryar@1404
+        run: |
+          echo "بررسی رمز پیش‌فرض سخت‌کدشده..."
+          FOUND=$(grep -rn "Faktoryar@1404" --include="*.php" --include="*.js" --include="*.sql" . 2>/dev/null | grep -v "docs/review/" || true)
+          if [ -n "$FOUND" ]; then
+            echo "✗ رمز پیش‌فرض Faktoryar@1404 در کد یافت شد:"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✓ هیچ رمز پیش‌فرض سخت‌کدشده نیست"
+      - name: Check for hardcoded bcrypt hash
+        run: |
+          echo "بررسی هش bcrypt سخت‌کدشده..."
+          FOUND=$(grep -rn '\$2b\$11\$' --include="*.php" --include="*.js" --include="*.sql" . 2>/dev/null | grep -v "docs/review/" || true)
+          if [ -n "$FOUND" ]; then
+            echo "✗ هش bcrypt سخت‌کدشده یافت شد (احتمالاً رمز پیش‌فرض):"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "✓ هیچ هش bcrypt سخت‌کدشده نیست"
