@@ -12,7 +12,7 @@ import { getDB, query, settings, setSettings, log, touch, cmd } from '../data/db
 import { exportAll, importAll } from './io.js';
 import { encodeSecret, decodeSecret } from '../utils/secret.js';
 
-const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'users'];
+const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'letters', 'users'];
 
 /** کدهای خطای سمت سرور که با «ورود دوباره» قابل حل‌اند */
 const AUTH_REASONS = ['no_token', 'invalid_token', 'expired_token', 'unknown_token', 'revoked_token', 'auth_required'];
