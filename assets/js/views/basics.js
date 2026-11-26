@@ -380,6 +380,10 @@ export async function productsView(params = {}) {
   if (params.edit) {
     const rec = repo.product(params.edit);
     if (rec) setTimeout(() => openForm(rec), 120);
+  } else if (params.new) {
+    // بازکردن فرم کالای جدید (مثلاً از «بارکد ناشناخته» در فاکتور)
+    const seedRec = params.barcode ? { barcode: String(params.barcode) } : {};
+    setTimeout(() => openForm(seedRec), 120);
   }
   return page;
 }
