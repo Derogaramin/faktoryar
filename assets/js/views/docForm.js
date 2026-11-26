@@ -11,6 +11,8 @@ import { computeDoc } from '../domain/costing.js';
 import { saveDoc, getDoc, confirmDoc, cancelDoc, deleteDoc, duplicateDoc, convertProforma, docPayments, checkStock, DOC_TYPES } from '../domain/documents.js';
 import { getStock, unitCost, availableQty, reservedQty } from '../domain/inventory.js';
 import { activeVariants, hasVariants, variantSuffix, variantPrice, findByBarcode, expandProductForSale, effectivePrice } from '../domain/variants.js';
+import * as hwBus from '../services/hardwareBus.js';
+import { weightPrice } from '../services/hardware.js';
 import { partyBalance } from '../domain/finance.js';
 import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
@@ -387,6 +389,8 @@ function renderForm(type, meta, existing, params) {
   const itemsCard = card('اقلام سند', h('div'), {
     actions: [
       btn('افزودن ردیف', { icon: 'plus', size: 'sm', variant: 'primary', onClick: () => addItem() }),
+      btn('اسکن بارکد', { icon: 'barcode', size: 'sm', variant: 'soft', title: 'بارکدخوان را فعال کنید یا دستی وارد کنید', onClick: openScanBox }),
+      btn('وزن از ترازو', { icon: 'scale', size: 'sm', variant: 'soft', title: 'آخرین وزن پایدار ترازو را در ردیف جاری می‌گذارد', onClick: applyScaleWeight }),
       btn('افزودن از سبد پر فروش', { icon: 'star', size: 'sm', variant: 'ghost', onClick: showQuickAdd }),
       btn('پاک‌کردن ردیف‌ها', { icon: 'trash', size: 'sm', variant: 'ghost', onClick: async () => {
         if (!state.items.length) return;
@@ -398,11 +402,117 @@ function renderForm(type, meta, existing, params) {
   const itemsBody = itemsCard.querySelector('.card-body');
   page.appendChild(itemsCard);
 
+  // گوش‌دادن به بارکدخوان تا وقتی این فرم روی صفحه است.
+  // روتر رویداد view:destroy ندارد؛ بنابراین پس از رندر «نمای بعدی» خود را جدا می‌کنیم
+  // تا گوش‌دهنده به فرم قدیمی نشتی نکند و ردیف تکراری اضافه نشود.
+  document.addEventListener('hw-scan', onScanEvent);
+  function cleanupScan() {
+    document.removeEventListener('hw-scan', onScanEvent);
+    document.removeEventListener('view-rendered', onNextView);
+  }
+  function onNextView() { cleanupScan(); }
+  // با یک تأخیر صفر، رندرِ همین نما را رد می‌کنیم (وگرنه بلافاصله جدا می‌شد)
+  setTimeout(() => document.addEventListener('view-rendered', onNextView), 0);
+
   /**
    * فهرست جست‌وجوی کالاها — تنوع‌آگاه.
    * کالای دارای تنوع به چند ردیف (یکی به ازای هر تنوع فعال) گسترش می‌یابد
    * تا کاربر مستقیماً «کفش ورزشی — سایز ۴۱» را انتخاب کند.
    */
+  /* ================= سخت‌افزار: بارکدخوان و ترازو ================= */
+
+  /** اسکن بارکد → افزودن/افزایش ردیف مطابق */
+  function onScanEvent(e) {
+    const d = e.detail || {};
+    if (!d || !d.code) return;
+    const cfg = hwBus.hwSettings().barcode;
+    if (!cfg.enabled || !cfg.autoAddToInvoice) return;
+    if (!d.product) {
+      if (cfg.unknownAction === 'notify') notify.warn(`بارکد ناشناخته: ${d.code}`);
+      else if (cfg.unknownAction === 'create') offerCreateProduct(d.code);
+      return;
+    }
+    addScanned(d.product, d.variant, toNumber(cfg.autoQty, 1) || 1);
+  }
+
+  /** افزودن کالای اسکن‌شده؛ اگر قبلاً در سند بود، تعدادش یکی زیاد می‌شود */
+  function addScanned(product, variant, qty = 1) {
+    const vid = variant ? variant.id : '';
+    const existing = state.items.find(i => i.productId === product.id && (i.variantId || '') === vid);
+    if (existing) {
+      existing.qty = round(toNumber(existing.qty) + toNumber(qty), 4);
+      renderItems(); updateTotals();
+      notify.success(`${product.name}${variant ? ' — ' + (variantSuffix(variant) || variant.name) : ''} → تعداد ${qtyFmt(existing.qty)}`);
+    } else {
+      const idx = productIndex.find(x => x.p.id === product.id && (x.variantId || '') === vid);
+      if (idx) addItemFromIndex(idx, toNumber(qty, 1));
+      else addItem({
+        productId: product.id, variantId: vid,
+        variantName: variant ? (variantSuffix(variant) || variant.name) : '',
+        code: (variant && variant.sku) || product.code || '', name: product.name,
+        displayName: variant ? `${product.name} — ${variantSuffix(variant) || variant.name}` : product.name,
+        unit: (variant && variant.unit) || product.unit || '', qty: toNumber(qty, 1),
+        price: type === 'purchase' ? variantPrice(product, variant, 'purchase') : variantPrice(product, variant, 'sale'),
+        cost: variantPrice(product, variant, 'purchase'),
+        taxRate: toNumber(variant && variant.taxRate !== null && variant.taxRate !== undefined ? variant.taxRate : product.taxRate, st.tax.vatRate),
+        weight: toNumber(variant && variant.weight ? variant.weight : product.weight),
+      });
+      notify.success(`افزوده شد: ${product.name}${variant ? ' — ' + (variantSuffix(variant) || variant.name) : ''}`);
+    }
+    scheduleDraftSave();
+  }
+
+  function offerCreateProduct(code) {
+    const m = modal({
+      title: 'بارکد ناشناخته', size: 'sm',
+      content: h('div.tip-box', { html: `${icon('info', 16)}<div>کد <b dir="ltr">${E(code)}</b> در کالاها یافت نشد.<br>می‌توانید همین حالا کالای جدید بسازید.</div>` }),
+      footer: [
+        btn('بستن', { variant: 'ghost', onClick: () => m.close() }),
+        btn('ساخت کالای جدید', { icon: 'plus', variant: 'primary', onClick: () => { m.close(); navigate('products', { new: 1, barcode: code }); } }),
+      ],
+    });
+  }
+
+  /** جعبه ورود دستی بارکد (وقتی دستگاه در دسترس نیست) */
+  function openScanBox() {
+    const inp = h('input.inp', { type: 'text', dir: 'ltr', placeholder: 'بارکد یا کد کالا/تنوع…', autocomplete: 'off' });
+    const out = h('div.hw-scan-out');
+    function doScan() {
+      const code = inp.value.trim();
+      if (!code) return;
+      const r = hwBus.handleScan(code, { source: 'form' });
+      if (r.product) { addScanned(r.product, r.variant, 1); out.innerHTML = `<div class="hw-scan-ok">${icon('check', 15)}<span>${E(r.product.name)}${r.variant ? ' — ' + E(variantSuffix(r.variant) || r.variant.name) : ''}</span></div>`; inp.value = ''; }
+      else out.innerHTML = `<div class="hw-scan-bad">${icon('alert', 15)}<span>کالایی با این بارکد یافت نشد</span></div>`;
+      inp.focus();
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doScan(); } });
+    const m = modal({
+      title: 'اسکن بارکد', size: 'sm',
+      content: h('div', {}, [
+        h('div.tip-box', { html: `${icon('barcode', 16)}<div>اگر بارکدخوان USB وصل است، کافی است نشانگر را روی فاکتور بگذارید و اسکن کنید — سامانه خودش اضافه می‌کند. اینجا هم می‌توانید دستی وارد کنید.</div>` }),
+        inp, out,
+      ]),
+      footer: [btn('بستن', { variant: 'ghost', onClick: () => m.close() }), btn('افزودن', { icon: 'plus', variant: 'primary', onClick: doScan })],
+    });
+    setTimeout(() => inp.focus(), 80);
+  }
+
+  /** گذاشتن آخرین وزن پایدار ترازو در ردیف جاری (یا آخرین ردیف) */
+  function applyScaleWeight() {
+    const w = hwBus.lastWeight({ requireStable: true });
+    if (!w) { notify.warn('وزن پایداری از ترازو خوانده نشده است — از بخش «اتصال سخت‌افزار» وزن را ثبت کنید.'); return; }
+    const idx = state.items.length ? state.items.length - 1 : -1;
+    if (idx < 0) { addItem({ name: 'کالای وزنی', qty: w.kg || w.weight, unit: 'کیلوگرم' }); notify.success(`وزن ${qtyFmt(w.weight)} ${w.unit} در ردیف جدید گذاشته شد`); updateTotals(); return; }
+    const it = state.items[idx];
+    const cfg = hwBus.hwSettings().scale;
+    const val = cfg.priceMode === 'perUnit' ? toNumber(w.weight) : toNumber(w.kg || w.weight);
+    it.qty = round(val, 3);
+    // اگر فی خالی بود و کالا وزنی است، مبلغ از وزن × فی محاسبه می‌شود
+    if (!toNumber(it.price) && toNumber(it.weight)) it.price = weightPrice(val, toNumber(it.weight), toNumber(cfg.roundAmountTo, 1));
+    renderItems(); updateTotals();
+    notify.success(`وزن ${qtyFmt(val)} در ردیف ${L(idx + 1)} گذاشته شد`);
+  }
+
   function buildProductIndex() {
     const out = [];
     for (const p of repo.activeProducts()) {
@@ -454,7 +564,8 @@ function renderForm(type, meta, existing, params) {
     if (last) {
       const focusEl = last.querySelector('.qty-inp') || last.querySelector('.name-inp');
       focusEl && focusEl.focus();
-      last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // jsdom و برخی محیط‌ها scrollIntoView ندارند — باید بی‌صدا رد شود
+      if (typeof last.scrollIntoView === 'function') last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }
 
@@ -756,7 +867,8 @@ function renderForm(type, meta, existing, params) {
     function refreshActive() {
       if (!listEl) return;
       [...listEl.children].forEach((c, i) => c.classList.toggle('active', i === activeIdx));
-      listEl.children[activeIdx]?.scrollIntoView({ block: 'nearest' });
+      const act = listEl.children[activeIdx];
+      if (act && typeof act.scrollIntoView === 'function') act.scrollIntoView({ block: 'nearest' });
     }
   }
 
