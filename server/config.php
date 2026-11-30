@@ -41,6 +41,9 @@ define('MAX_SYNC_ROWS', 20000);                // حداکثر رکورد در �
 define('ALLOWED_ENTITIES', [
     'categories', 'products', 'parties', 'warehouses', 'accounts',
     'documents', 'movements', 'finance', 'production', 'stocktakes',
+    'cheques', 'journal', 'assets',
+    'installmentPlans', 'installmentContracts', 'loans',
+    'crm', 'messages', 'campaigns', 'letters',
     'users', 'logs',
 ]);
 
