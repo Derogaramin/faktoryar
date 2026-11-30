@@ -14,6 +14,7 @@ import { autoBackupIfDue } from './services/io.js';
 import { startAutoSync, syncState } from './services/server.js';
 import { ensureSeed, hasAnyData } from './data/seed.js';
 import { initAuth, canRoute, currentUser, showUserMenu } from './ui/auth.js';
+import { initHardware } from './services/hardwareBus.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -39,12 +40,21 @@ const V = {
   guide: () => import('./views/guide.js'),
   about: () => import('./views/about.js'),
   basics: () => import('./views/basics.js'),
+  hardware: () => import('./views/hardware.js'),
+  installments: () => import('./views/installments.js'),
   notFound: () => import('./views/notFound.js'),
 };
 
-const wrap = (loader, fn = 'default') => async (params, key) => {
+/**
+ * ساخت هندلر مسیر
+ * @param {Function} loader بارگیرنده پویای ماژول نما
+ * @param {string} fn نام تابع خروجی (پیش‌فرض default)
+ * @param {Object} [extraParams] پارامترهای ثابتی که با پارامترهای مسیر ادغام می‌شوند
+ */
+const wrap = (loader, fn = 'default', extraParams = null) => async (params, key) => {
   const mod = await loader();
-  return (mod[fn] || mod.default)(params, key);
+  const merged = extraParams ? { ...extraParams, ...(params || {}) } : params;
+  return (mod[fn] || mod.default)(merged, key);
 };
 
 const ROUTES = {
@@ -92,6 +102,9 @@ const ROUTES = {
   suppliers: wrap(V.basics, 'suppliersView'),
 
   settings: wrap(V.settings),
+  hardware: wrap(V.hardware),
+  installments: wrap(V.installments),
+  loans: wrap(V.installments, 'default', { tab: 'loans' }),
   data: wrap(V.data),
   users: wrap(V.users),
   logs: wrap(V.logs),
@@ -144,6 +157,9 @@ async function boot() {
   bindShortcuts();
   bindDataEvents();
   initAuth();
+
+  // راه‌اندازی سخت‌افزار (بارکدخوان کیبوردی سراسری)
+  initHardware();
 
   start();
   hideBoot();
