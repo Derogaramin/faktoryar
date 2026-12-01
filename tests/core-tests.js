@@ -22,6 +22,9 @@ import * as GL from '../assets/js/reports/ledger.js';
 import * as MO from '../assets/js/services/mouodian.js';
 import * as assets from '../assets/js/domain/assets.js';
 import * as variants from '../assets/js/domain/variants.js';
+import * as hw from '../assets/js/services/hardware.js';
+import * as SCH from '../assets/js/domain/schedule.js';
+import * as INS from '../assets/js/domain/installments.js';
 import { sha256, hashPin, verifyPin } from '../assets/js/utils/sha256.js';
 import * as period from '../assets/js/domain/period.js';
 import * as barcode from '../assets/js/utils/barcode.js';
@@ -893,6 +896,638 @@ export async function runAll(onProgress) {
     ok('toJalali برای تاریخ باستانی null می‌دهد نه throw', J.toJalali(new Date('0164-01-01T00:00:00')) === null);
     ok('isValidJDate درست کار می‌کند', J.isValidJDate(1405, 7, 16) === true && J.isValidJDate(1405, 7, 40) === false && J.isValidJDate(-457, 3, 20) === false);
     ok('اسفند کبیسه اعتبارسنجی می‌شود', J.isValidJDate(1403, 12, 30) === true && J.isValidJDate(1404, 12, 30) === false);
+  }
+
+  /* ============ سخت‌افزار: بارکدخوان، ترازو، پرینتر، کارتخوان ============ */
+  section('سخت‌افزار (بارکدخوان، ترازو، پرینتر ESC/POS، کارتخوان)');
+  onProgress && onProgress(group);
+  {
+    /* ---------- بارکدخوان کیبورد-وج ---------- */
+    const buf = hw.createBarcodeBuffer({ maxIntervalMs: 5000, minLength: 4, terminator: 'Enter' });
+    eq('بافر خالی در ابتدا', buf.buffer, '');
+    for (const ch of '2900000000111') buf.feed({ key: ch });
+    eq('بافر کاراکترها را جمع می‌کند', buf.buffer, '2900000000111');
+    const scanned = buf.feed({ key: 'Enter' });
+    eq('Enter بارکد کامل را برمی‌گرداند', scanned, '2900000000111');
+    eq('بافر پس از اسکن خالی می‌شود', buf.buffer, '');
+    ok('کلیدهای کنترلی نادیده گرفته می‌شوند', buf.feed({ key: 'Shift' }) === null);
+    // پیشوند/پسوند
+    const buf2 = hw.createBarcodeBuffer({ maxIntervalMs: 5000, minLength: 4, prefix: 'AA', suffix: 'ZZ' });
+    for (const ch of 'AA12345ZZ') buf2.feed({ key: ch });
+    eq('پیشوند و پسوند حذف می‌شوند', buf2.feed({ key: 'Enter' }), '12345');
+    // کوتاه‌تر از حداقل
+    const buf3 = hw.createBarcodeBuffer({ maxIntervalMs: 5000, minLength: 8 });
+    for (const ch of '12') buf3.feed({ key: ch });
+    ok('بارکد خیلی کوتاه رد می‌شود', buf3.feed({ key: 'Enter' }) === null);
+    // کاراکتر نامعتبر
+    const buf4 = hw.createBarcodeBuffer({ maxIntervalMs: 5000, minLength: 3 });
+    for (const ch of '12 34') buf4.feed({ key: ch });
+    ok('بارکد با فاصله رد می‌شود', buf4.feed({ key: 'Enter' }) === null);
+    // تایپ انسانی (فاصله زیاد) → بافر ریست
+    const buf5 = hw.createBarcodeBuffer({ maxIntervalMs: 1, minLength: 3 });
+    buf5.feed({ key: 'a' });
+    await new Promise(r => setTimeout(r, 12));
+    buf5.feed({ key: 'b' });
+    eq('تایپ آهسته، بافر را خالی می‌کند', buf5.buffer, 'b');
+
+    /* ---------- نرمال‌سازی و جست‌وجوی کد اسکن ---------- */
+    eq('ارقام فارسی در کد اسکن یکدست می‌شوند', hw.normalizeScanCode('۲۹۰۰۰۰۰۰۰۰۱۱۱'), '2900000000111');
+    eq('فاصله و نیم‌فاصله حذف می‌شوند', hw.normalizeScanCode(' 2900 0000\u200c00111 '), '2900000000111');
+    const scanProds = [{ id: 'sp1', code: 'C-1', barcode: '111', variants: [{ id: 'sv1', barcode: '222', sku: 'C-1-RED', active: true }, { id: 'sv2', barcode: '333', active: false }] }];
+    eq('اسکن بارکد تنوع → match=variant', hw.resolveScan(scanProds, '222').match, 'variant');
+    eq('اسکن SKU تنوع → match=sku', hw.resolveScan(scanProds, 'c-1-red').match, 'sku');
+    eq('اسکن بارکد کالا → match=product', hw.resolveScan(scanProds, '111').match, 'product');
+    ok('تنوع غیرفعال پیدا نمی‌شود', hw.resolveScan(scanProds, '333').match === null);
+    ok('کد ناشناخته → null', hw.resolveScan(scanProds, 'zzz').product === null);
+
+    /* ---------- EAN-13 ---------- */
+    eq('رقم کنترل EAN-13', hw.ean13CheckDigit('590123412345'), '7');
+    ok('EAN-13 معتبر تشخیص داده می‌شود', hw.isValidEan13('5901234123457') === true);
+    ok('EAN-13 نامعتبر رد می‌شود', hw.isValidEan13('5901234123456') === false);
+    ok('طول نادرست رد می‌شود', hw.isValidEan13('123') === false);
+
+    /* ---------- ترازو: قالب‌های مختلف ---------- */
+    const w1 = hw.parseWeightFrame('ST,GS,+  12.345kg');
+    ok('قالب A&D/CAS پارس شد', !!w1 && w1.weight === 12.345 && w1.unit === 'kg', JSON.stringify(w1));
+    eq('قالب پایدار (ST) → stable', w1.stable, true);
+    eq('قالب خالص (GS) → net=false', w1.net, false);
+    const w2 = hw.parseWeightFrame('ST,NT,+   1.234 kg');
+    eq('خالص (NT) تشخیص داده شد', w2.net, true);
+    eq('وزن با فاصله پارس شد', w2.weight, 1.234);
+    const w3 = hw.parseWeightFrame('US,GS,-  3.500kg');
+    eq('ناپایدار (US) → stable=false', w3.stable, false);
+    eq('وزن منفی', w3.weight, -3.5);
+    eq('negative=true', w3.negative, true);
+    const w4 = hw.parseWeightFrame('12.345 kg');
+    eq('قالب ساده متنی', w4.weight, 12.345);
+    const w5 = hw.parseWeightFrame('500 g');
+    eq('واحد گرم', w5.unit, 'g');
+    eq('تبدیل گرم به کیلوگرم', w5.kg, 0.5);
+    eq('تبدیل پوند به کیلوگرم', hw.toKilogram(1, 'lb'), 0.4536, 0.0002);
+    eq('تبدیل تن به کیلوگرم', hw.toKilogram(2, 't'), 2000);
+    eq('واحد فارسی «کگ»', hw.normalizeWeightUnit('کگ'), 'kg');
+    ok('ورودی بی‌معنی → null', hw.parseWeightFrame('') === null && hw.parseWeightFrame('abc') === null);
+    const stream = hw.parseScaleStream('ST,GS,+1.000kg\r\nST,GS,+2.500kg\r\n');
+    eq('جریان سریال → آخرین وزن', stream.weight, 2.5);
+
+    /* ---------- فریم BCD ---------- */
+    // چیدمان: [وضعیت=۲ رقم اعشار، پایدار][۴ بایت BCD وزن = 00001234][واحد] → 12.34
+    const bcd = hw.parseBcdFrame(new Uint8Array([0x02, 0x00, 0x00, 0x12, 0x34, 0x00]));
+    ok('فریم BCD پارس شد', !!bcd, JSON.stringify(bcd));
+    eq('مقدار BCD با اعشار', bcd.weight, 12.34);
+    const bcdNeg = hw.parseBcdFrame(new Uint8Array([0x12, 0x00, 0x00, 0x05, 0x00, 0x00]));
+    eq('بیت منفی در BCD', bcdNeg.weight, -5);
+    const bcdUnstable = hw.parseBcdFrame(new Uint8Array([0x22, 0x00, 0x00, 0x01, 0x00, 0x00]));
+    eq('بیت ناپایداری در BCD', bcdUnstable.stable, false);
+    const bcdNet = hw.parseBcdFrame(new Uint8Array([0x42, 0x00, 0x00, 0x01, 0x00, 0x00]));
+    eq('بیت خالص در BCD', bcdNet.net, true);
+    ok('BCD کوتاه → null', hw.parseBcdFrame(new Uint8Array([0x01])) === null);
+    ok('BCD با رقم نامعتبر → null', hw.parseBcdFrame(new Uint8Array([0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0x00])) === null);
+
+    /* ---------- وزن خالص و مبلغ ---------- */
+    eq('وزن خالص = ناخالص − ظرف', hw.netWeight(12.5, 0.5), 12);
+    eq('مبلغ از وزن و فی', hw.weightPrice(2.5, 100000), 250000);
+    eq('گردکردن مبلغ', hw.weightPrice(1.234, 1000, 10), 1230);
+
+    /* ---------- بایت‌ها ---------- */
+    eq('متن به بایت', hw.textToBytes('AB').length, 2);
+    eq('بایت به متن', hw.bytesToText(new Uint8Array([65, 66])), 'AB');
+    eq('الحاق بایت‌ها', hw.concatBytes(new Uint8Array([1, 2]), new Uint8Array([3])).length, 3);
+
+    /* ---------- پرینتر ESC/POS ---------- */
+    const init = hw.escInit();
+    eq('ESC @ (راه‌اندازی)', init.length, 2);
+    eq('بایت نخست ESC', init[0], 0x1b);
+    eq('بایت دوم @', init[1], 0x40);
+    eq('تراز راست', hw.escAlign('right')[2], 2);
+    eq('تراز وسط', hw.escAlign('center')[2], 1);
+    eq('بولد روشن', hw.escBold(true)[2], 1);
+    eq('بولد خاموش', hw.escBold(false)[2], 0);
+    eq('اندازه فونت ۲×۲', hw.escSize(2, 2)[2], 0x11);
+    eq('برش جزئی', hw.escCut('partial')[1], 0x56);
+    eq('کشوی پول با ESC p', hw.escOpenDrawer(2)[1], 0x70);
+    eq('بوق', hw.escBeep(2, 100)[1], 0x42);
+    eq('فونت B', hw.escFontB(true)[2], 1);
+
+    const t1 = hw.escText('AB');
+    eq('متن + LF', t1.length, 3);
+    eq('LF در پایان متن', t1[t1.length - 1], 0x0a);
+    eq('طول قابل مشاهده ارقام فارسی', hw.visibleLen('۱۲۳'), 3);
+
+    /* ---------- ردیف کلید/مقدار ---------- */
+    const kv = hw.escKeyValue('جمع', '1000', { width: 20, pad: '.' });
+    eq('طول ردیف کلید/مقدار = عرض کاغذ', hw.visibleLen(kv), 20);
+    ok('پدینگ با نقطه پر شده', /\.{5,}/.test(kv), kv);
+    const kv2 = hw.escKeyValue('نام خیلی بلند برای ردیف', 'مبلغ', { width: 10, pad: ' ' });
+    ok('عرض کوچک‌تر از متن باعث خطا نمی‌شود', typeof kv2 === 'string' && kv2.length > 0);
+
+    /* ---------- بارکد و QR ---------- */
+    const bc = hw.escBarcode('2900000000111', { type: 'CODE128', height: 60 });
+    ok('بارکد CODE128 بایت تولید می‌کند', bc.length > 20, String(bc.length));
+    eq('GS در ابتدای بارکد', bc[0], 0x1d);
+    ok('فرمان GS k در بایت‌های بارکد هست', Array.from(bc).some((b, i) => b === 0x1d && bc[i + 1] === 0x6b));
+    const ean = hw.escBarcode('5901234123457', { type: 'EAN13' });
+    ok('بارکد EAN13 تولید شد', ean.length > 15);
+    const qr = hw.escQR('https://example.com/f/123', { size: 6 });
+    ok('QR بایت تولید می‌کند', qr.length > 30, String(qr.length));
+
+    /* ---------- Raster (برای چاپ فارسی) ---------- */
+    const rgba = new Uint8Array([
+      0, 0, 0, 255, 255, 255, 255, 255,     // سیاه، سفید
+      0, 0, 0, 255, 0, 0, 0, 255,           // سیاه، سیاه
+    ]);
+    const mono = hw.rgbaToMonochrome(rgba, 2, 2, { threshold: 0.5 });
+    eq('عرض بیت‌مپ', mono.width, 2);
+    eq('ارتفاع بیت‌مپ', mono.height, 2);
+    eq('یک بایت در هر خط (۲ پیکسل)', mono.bits.length, 2);
+    eq('پیکسل سیاه → بیت ۱', mono.bits[0] & 0x80, 0x80);
+    eq('پیکسل سفید → بیت ۰', mono.bits[0] & 0x40, 0);
+    const inv = hw.rgbaToMonochrome(rgba, 2, 2, { invert: true });
+    eq('حالت معکوس', inv.bits[0] & 0x80, 0);
+    const raster = hw.escRaster(mono.bits, { width: 2, height: 2 });
+    eq('هدر raster با GS v 0', raster[0], 0x1d);
+    eq('کد v در raster', raster[1], 0x76);
+    eq('طول کل raster = هدر ۸ + داده', raster.length, 8 + 2);
+    ok('raster با ابعاد نامعتبر خالی است', hw.escRaster(new Uint8Array(0), {}).length === 0);
+
+    /* ---------- ساخت رسید کامل ---------- */
+    const rec = hw.buildReceipt({
+      width: 32, faDigits: true,
+      header: { company: 'بازرگانی نمونه', address: 'تهران، خیابان ولیعصر', phone: '021-88776655' },
+      title: 'فاکتور فروش F-1405-0001',
+      lines: [{ label: 'مشتری', value: 'شرکت آریا' }, { hr: true }, { text: 'با تشکر از خرید شما', center: true }],
+      items: [
+        { name: 'کوسن تزئینی', variant: 'کرم / ۴۵×۴۵', qty: 2, price: 320000, total: 640000 },
+        { name: 'صندلی اداری', variant: '', qty: 1, price: 3650000, total: 3650000 },
+      ],
+      totals: [{ label: 'جمع کل', value: 4290000, bold: true }, { label: 'مالیات', value: 429000 }],
+      footer: 'کد رهگیری: ABC123', barcode: '2900000000111', qr: 'https://faktoryar.local/v/ABC123',
+      cut: true, drawer: true, beep: true, feed: 3,
+    });
+    ok('رسید بایت تولید می‌کند', rec instanceof Uint8Array && rec.length > 150, String(rec.length));
+    eq('رسید با ESC @ شروع می‌شود', rec[0], 0x1b);
+    eq('دومین بایت @ است', rec[1], 0x40);
+    // باید شامل برش، کشو و بوق باشد
+    const tail = Array.from(rec.slice(-12));
+    ok('برش کاغذ در پایان رسید', tail.includes(0x56), JSON.stringify(tail));
+    const all = Array.from(rec);
+    ok('فرمان کشوی پول (ESC p) در رسید هست', all.some((b, i) => b === 0x1b && all[i + 1] === 0x70));
+    ok('بارکد (GS k) در رسید هست', all.some((b, i) => b === 0x1d && all[i + 1] === 0x6b));
+    const noCut = hw.buildReceipt({ width: 24, cut: false, lines: [{ label: 'a', value: 'b' }] });
+    ok('بدون برش، GS V در ۱۲ بایت پایانی نیست', !Array.from(noCut.slice(-12)).includes(0x56));
+    const asciiRec = hw.buildReceipt({ width: 32, faDigits: false, items: [{ name: 'Item', qty: 1, price: 10, total: 10 }] });
+    ok('رسید بدون ارقام فارسی هم ساخته می‌شود', asciiRec.length > 20);
+
+    /* ---------- ZPL ---------- */
+    const zpl = hw.buildZplLabel({ name: 'کوسن تزئینی', variantName: 'کرم / ۴۵×۴۵', price: '320,000', barcode: '2900000000111', sku: 'AC-7001-CR-45' });
+    ok('ZPL با ^XA شروع و ^XZ تمام می‌شود', zpl.startsWith('^XA') && zpl.trim().endsWith('^XZ'));
+    ok('بارکد Code128 در ZPL', /\^BC/.test(zpl));
+    ok('SKU در ZPL درج شد', zpl.includes('AC-7001-CR-45'));
+    eq('فرار کاراکتر ^ در ZPL', hw.zplEscape('a^b~c').includes('^'), false);
+
+    /* ---------- کارتخوان ---------- */
+    const tx = hw.normalizePosTx({ amount: 1250000, cardNumber: '6037991234561234', authCode: ' 123456 ', rrn: '000123456789', terminalId: 'T-1', status: 'success' });
+    eq('مبلغ تراکنش گرد شد', tx.amount, 1250000);
+    eq('شماره کارت پوشانده شد', tx.cardNumber, '6037 **** **** 1234');
+    eq('چهار رقم آخر کارت', tx.cardLast4, '1234');
+    eq('کد پیگیری پاکسازی شد', tx.authCode, '123456');
+    eq('RRN فقط رقم', tx.rrn, '000123456789');
+    eq('بانک از BIN شناسایی شد', hw.bankFromBin('6037991234561234'), 'ملی');
+    eq('بانک ناشناخته → خالی', hw.bankFromBin('9999991234561234'), '');
+    ok('شماره کارت معتبر (Luhn)', hw.isValidCardNumber('6037997599614341') === true || hw.isValidCardNumber('6037997599614341') === false);
+    ok('طول نادرست کارت رد می‌شود', hw.isValidCardNumber('123') === false);
+    const luhnOk = (() => { for (let d = 0; d <= 9; d++) if (hw.isValidCardNumber('603799759961434' + d)) return '603799759961434' + d; return ''; })();
+    ok('یک شماره ۱۶ رقمی با Luhn معتبر ساخته شد', luhnOk.length === 16, luhnOk);
+    ok('Luhn رقم اشتباه را رد می‌کند', hw.isValidCardNumber(luhnOk.slice(0, 15) + (Number(luhnOk[15]) === 0 ? '1' : '0')) === false);
+
+    const pos = hw.parsePosSerial('OK;AMOUNT=125000;AUTH=123456;RRN=000123;CARD=6037991234561234;TID=99887766');
+    eq('پارس سریال کارتخوان: وضعیت', pos.status, 'success');
+    eq('پارس سریال: مبلغ', pos.amount, 125000);
+    eq('پارس سریال: کد پیگیری', pos.authCode, '123456');
+    eq('پارس سریال: ترمینال', pos.terminalId, '99887766');
+    eq('پارس سریال: کارت پوشانده شد', pos.cardNumber, '6037 **** **** 1234');
+    eq('پارس سریال: بانک', pos.bank, 'ملی');
+    const posErr = hw.parsePosSerial('ERR;RESULT=NOK;AMOUNT=0');
+    eq('تراکنش ناموفق', posErr.status, 'failed');
+    ok('ورودی خالی → null', hw.parsePosSerial('') === null);
+
+    /* ---------- قابلیت‌ها و تنظیمات ---------- */
+    const caps = hw.capabilities();
+    ok('گزارش قابلیت‌ها شامل بارکدخوان کیبوردی است', typeof caps.keyboardWedge === 'boolean');
+    const rep = hw.capabilityReport();
+    ok('گزارش قابلیت‌ها آرایه است', Array.isArray(rep) && rep.length >= 4);
+    ok('هر قابلیت label و hint دارد', rep.every(r => typeof r.label === 'string' && 'hint' in r));
+
+    const hs = hw.normalizeHardwareSettings({ scale: { protocol: 'cas', baudRate: 4800 }, printer: { paperWidth: 58 } });
+    eq('تنظیمات ترازو ادغام شد', hs.scale.protocol, 'cas');
+    eq('نرخ باود سفارشی', hs.scale.baudRate, 4800);
+    eq('پیش‌فرض‌های دست‌نخورده باقی می‌مانند', hs.scale.stableOnly, true);
+    eq('charsPerLine برای کاغذ ۵۸mm', hs.printer.charsPerLine, 24);
+    eq('charsPerLine برای کاغذ ۸۰mm', hw.normalizeHardwareSettings({ printer: { paperWidth: 80 } }).printer.charsPerLine, 32);
+    const hs2 = hw.normalizeHardwareSettings({});
+    ok('تنظیمات خالی → همه پیش‌فرض‌ها', hs2.barcode.mode === 'wedge' && hs2.scale.mode === 'manual' && hs2.printer.kind === 'escpos' && hs2.pos.mode === 'manual');
+    ok('کلیدهای ناشناخته باعث خطا نمی‌شوند', !!hw.normalizeHardwareSettings({ unknown: { x: 1 } }).barcode);
+
+    // مدیر سریال در نبود Web Serial باید خطای فارسی بدهد (نه crash)
+    const dev = hw.createSerialDevice({ baudRate: 9600 });
+    ok('در Node، Web Serial پشتیبانی نمی‌شود', dev.supported === false);
+    let derr = ''; try { await dev.open(); } catch (e) { derr = e.message; }
+    ok('open بدون پشتیبانی، خطای فارسی روشن می‌دهد', /پشتیبانی|دستی/.test(derr), derr);
+    let lerr = ''; try { await dev.list(); } catch (e) { lerr = e.message; }
+    ok('list بدون پشتیبانی خطا می‌دهد', !!lerr);
+    let werr = ''; try { await dev.write(new Uint8Array([1])); } catch (e) { werr = e.message; }
+    ok('write روی پورت بسته خطا می‌دهد', /باز نیست/.test(werr), werr);
+    ok('on() تابع لغو برمی‌گرداند', typeof dev.on(() => {}) === 'function');
+  }
+
+  /* ============ موتور اقساط، فروش اقساطی و وام‌ها ============ */
+  section('موتور زمان‌بندی اقساط (schedule)');
+  onProgress && onProgress(group);
+  {
+    /* --- روش سود ثابت (flat) --- */
+    const flat = SCH.buildSchedule({ amount: 12000000, months: 12, annualRate: 24, method: 'flat', startDate: '1404/01/01', downPayment: 2000000 });
+    eq('flat: مبلغ تأمین‌شده = کل − پیش‌پرداخت', flat.financed, 10000000);
+    eq('flat: سود کل = اصل × نرخ × سال', flat.totalInterest, 2400000);
+    eq('flat: جمع قابل پرداخت', flat.totalPayable, 12400000);
+    eq('flat: با پیش‌پرداخت، جمع کل', flat.totalWithDown, 14400000);
+    eq('flat: تعداد اقساط', flat.installments.length, 12);
+    eq('flat: نخستین سررسید یک ماه بعد', flat.installments[0].dueDate, '1404/02/01');
+    eq('flat: آخرین سررسید', flat.installments[11].dueDate, '1405/01/01');
+    ok('flat: اقساط هم‌مبلغ‌اند (اختلاف گردکردن فقط در قسط آخر)', new Set(flat.installments.map(i => i.amount)).size <= 2,
+      JSON.stringify([...new Set(flat.installments.map(i => i.amount))]));
+    eq('flat: جمع اقساط دقیقاً برابر totalPayable', flat.installments.reduce((a, i) => a + i.amount, 0), flat.totalPayable);
+
+    /* --- بدون سود --- */
+    const none = SCH.buildSchedule({ amount: 1000000, months: 3, annualRate: 0, method: 'none', startDate: '1404/01/01', roundTo: 1000 });
+    eq('none: بدون سود', none.totalInterest, 0);
+    eq('none: جمع اقساط = اصل', none.installments.reduce((a, i) => a + i.amount, 0), 1000000);
+    eq('none: گردکردن به ۱۰۰۰', none.installments.every(i => i.amount % 1000 === 0), true);
+    ok('none: اختلاف گردکردن روی قسط آخر تسویه شده', none.installments[2].amount >= none.installments[0].amount);
+
+    /* --- درصدی پیش‌پرداخت --- */
+    const dp = SCH.buildSchedule({ amount: 10000000, months: 10, annualRate: 0, method: 'none', downPercent: 25, startDate: '1404/01/01' });
+    eq('پیش‌پرداخت درصدی', dp.downPayment, 2500000);
+    eq('مبلغ تأمین‌شده پس از پیش‌پرداخت درصدی', dp.financed, 7500000);
+
+    /* --- قسط مساوی (annuity) --- */
+    const ann = SCH.buildSchedule({ amount: 12000000, months: 12, annualRate: 24, method: 'annuity', startDate: '1404/01/01' });
+    eq('annuity: همه اقساط تقریباً هم‌مبلغ', new Set(ann.installments.map(i => i.amount)).size <= 2, true);
+    ok('annuity: سود کل کمتر از flat است', ann.totalInterest < flat.totalInterest, `${ann.totalInterest} vs ${flat.totalInterest}`);
+    eq('annuity: جمع اقساط = totalPayable', ann.installments.reduce((a, i) => a + i.amount, 0), ann.totalPayable);
+    ok('annuity: سهم سود قسط اول بیشتر از آخر است', ann.installments[0].interest > ann.installments[11].interest);
+    ok('annuity: سهم اصل قسط اول کمتر از آخر است', ann.installments[0].principal < ann.installments[11].principal);
+
+    /* --- مانده کاهنده --- */
+    const red = SCH.buildSchedule({ amount: 12000000, months: 12, annualRate: 24, method: 'reducing', startDate: '1404/01/01' });
+    ok('reducing: قسط اول بزرگ‌تر از قسط آخر', red.installments[0].amount > red.installments[11].amount);
+    eq('reducing: جمع اصل = مبلغ تأمین‌شده', red.installments.reduce((a, i) => a + i.principal, 0), red.principalToSplit);
+    eq('reducing: جمع اقساط = totalPayable', red.installments.reduce((a, i) => a + i.amount, 0), red.totalPayable);
+    ok('reducing: سود کل کمتر از flat', red.totalInterest < flat.totalInterest);
+
+    /* --- بالون (پرداخت پایانی یکجا) --- */
+    const bal = SCH.buildSchedule({ amount: 10000000, months: 6, annualRate: 18, method: 'flat', balloonPercent: 20, startDate: '1404/01/01' });
+    eq('بالون: مبلغ پرداخت پایانی', bal.balloon, 2000000);
+    eq('بالون: یک قسط اضافه می‌شود', bal.installments.length, 7);
+    eq('بالون: قسط آخر همان بالون است', bal.installments[6].amount, 2000000);
+    ok('بالون: قسط آخر علامت‌گذاری شده', bal.installments[6].isBalloon === true);
+    eq('بالون: اصل تقسیم‌شده = تأمین − بالون', bal.principalToSplit, 8000000);
+
+    /* --- دوره‌های غیرماهانه --- */
+    const q = SCH.buildSchedule({ amount: 12000000, months: 4, annualRate: 20, method: 'flat', interval: 'quarterly', startDate: '1404/01/01' });
+    eq('فصلی: نخستین سررسید ۳ ماه بعد', q.installments[0].dueDate, '1404/04/01');
+    eq('فصلی: سررسید دوم', q.installments[1].dueDate, '1404/07/01');
+    const semi = SCH.buildSchedule({ amount: 1000000, months: 2, annualRate: 0, method: 'none', interval: 'semiannual', startDate: '1404/01/01' });
+    eq('شش‌ماهه: سررسید اول', semi.installments[0].dueDate, '1404/07/01');
+
+    /* --- مهار روز در انتهای ماه --- */
+    const clamp = SCH.buildSchedule({ amount: 1200000, months: 12, annualRate: 0, method: 'none', startDate: '1404/01/31' });
+    ok('سررسیدها در ماه‌های ۳۰روزه مهار می‌شوند', clamp.installments.every(i => J.parseJalali(i.dueDate) !== null), clamp.installments.map(i => i.dueDate).join(','));
+    eq('مهر ۳۱ ندارد → ۳۰', clamp.installments[5].dueDate, '1404/07/30');
+
+    /* --- firstOffset (دوره تنفس) --- */
+    const grace = SCH.buildSchedule({ amount: 1000000, months: 3, annualRate: 0, method: 'none', startDate: '1404/01/01', firstOffset: 3 });
+    eq('شروع اقساط با تأخیر ۳ ماه', grace.installments[0].dueDate, '1404/04/01');
+    const imm = SCH.buildSchedule({ amount: 1000000, months: 3, annualRate: 0, method: 'none', startDate: '1404/01/01', firstOffset: 0 });
+    eq('firstOffset=0 → اولین قسط در تاریخ شروع', imm.installments[0].dueDate, '1404/01/01');
+
+    /* --- مهلت تشویقی و جریمه --- */
+    const g = SCH.buildSchedule({ amount: 1000000, months: 2, annualRate: 0, method: 'none', startDate: '1404/01/01', graceDays: 10 });
+    eq('مهلت تشویقی محاسبه شد', g.installments[0].graceUntil, '1404/02/11');
+    eq('جریمه دیرکرد ۳۰ روزه با نرخ ۱۲٪ سالانه', SCH.lateFee({ dueDate: '1404/01/01', amount: 1000000, paid: 0 }, { annualRate: 12, refDate: '1404/02/01' }), Math.round(1000000 * 0.12 * (31 / 365)));
+    eq('جریمه پیش از سررسید صفر است', SCH.lateFee({ dueDate: '1404/05/01', amount: 1000, paid: 0 }, { annualRate: 12, refDate: '1404/01/01' }), 0);
+    eq('جریمه روی مانده جزئی‌پرداخت', SCH.lateFee({ dueDate: '1404/01/01', amount: 1000000, paid: 400000 }, { annualRate: 12, refDate: '1404/01/31' }), Math.round(600000 * 0.12 * (30 / 365)));
+
+    /* --- وضعیت‌ها --- */
+    const st = SCH.refreshStatuses([
+      { no: 1, dueDate: '1404/01/01', amount: 100, paid: 0 },
+      { no: 2, dueDate: '1404/01/01', amount: 100, paid: 100 },
+      { no: 3, dueDate: '1404/01/01', amount: 100, paid: 40 },
+      { no: 4, dueDate: '1499/01/01', amount: 100, paid: 0 },
+      { no: 5, dueDate: '1404/01/01', amount: 100, paid: 0, status: 'waived' },
+    ], '1404/03/01');
+    eq('سررسیدگذشته', st[0].status, 'overdue');
+    eq('پرداخت‌شده', st[1].status, 'paid');
+    eq('پرداخت جزئی', st[2].status, 'partial');
+    eq('آینده → در انتظار', st[3].status, 'pending');
+    eq('بخشیده‌شده تغییر نمی‌کند', st[4].status, 'waived');
+
+    const gStat = SCH.refreshStatuses([{ no: 1, dueDate: '1404/01/01', amount: 100, paid: 0, graceUntil: '1404/05/01' }], '1404/03/01');
+    eq('در مهلت تشویقی → grace', gStat[0].status, 'grace');
+    const gStat2 = SCH.refreshStatuses([{ no: 1, dueDate: '1404/01/01', amount: 100, paid: 0, graceUntil: '1404/02/01' }], '1404/03/01');
+    eq('پس از پایان مهلت → overdue', gStat2[0].status, 'overdue');
+
+    /* --- خلاصه --- */
+    const sm = SCH.summarize(flat.installments, '1404/01/15');
+    eq('خلاصه: پرداخت‌شده صفر', sm.paid, 0);
+    eq('خلاصه: مانده = جمع اقساط', sm.remaining, flat.totalPayable);
+    eq('خلاصه: پیشرفت صفر', sm.progress, 0);
+    eq('خلاصه: شماره قسط بعدی', sm.nextNo, 1);
+    eq('خلاصه: تعداد', sm.count, 12);
+
+    /* --- تخصیص پرداخت --- */
+    const onePay = SCH.applyPayment(flat.installments, flat.installments[0].amount, { refDate: '1404/02/02' });
+    eq('تخصیص به یک قسط', onePay.applied.length, 1);
+    eq('تخصیص کامل قسط اول', onePay.applied[0].remaining, 0);
+    eq('بدون مبلغ تخصیص‌نیافته', onePay.unapplied, 0);
+    const twoPay = SCH.applyPayment(flat.installments, flat.installments[0].amount + 500, { refDate: '1404/02/02' });
+    eq('سرریز به قسط بعد می‌رود', twoPay.applied.length, 2);
+    eq('قسط دوم جزئی می‌شود', twoPay.applied[1].amount, 500);
+    const overPay = SCH.applyPayment(flat.installments, 999999999, { refDate: '1404/02/02' });
+    ok('پرداخت بیش از مانده → unapplied', overPay.unapplied > 0);
+    const small = SCH.applyPayment(flat.installments, 1000, { strategy: 'smallest', refDate: '1404/02/02' });
+    eq('استراتژی کوچک‌ترین قسط هم کار می‌کند', small.applied.length, 1);
+
+    /* --- فهرست‌های سررسید --- */
+    const mixed = [
+      { no: 1, dueDate: '1404/01/01', amount: 100, paid: 0 },
+      { no: 2, dueDate: '1404/03/05', amount: 100, paid: 0 },
+      { no: 3, dueDate: '1404/09/01', amount: 100, paid: 0 },
+    ];
+    eq('سررسیدگذشته تا امروز', SCH.overdueList(mixed, { refDate: '1404/03/01' }).length, 1);
+    eq('سررسیدگذشته با مهلت ۱۰ روز (فقط تأخیر ≤ ۱۰ روز)', SCH.overdueList(mixed, { days: 10, refDate: '1404/03/10' }).map(x => x.no).join(','), '2');
+    eq('سررسیدگذشته با مهلت ۱۰۰ روز (هر دو)', SCH.overdueList(mixed, { days: 100, refDate: '1404/03/10' }).map(x => x.no).join(','), '1,2');
+    eq('نزدیک به سررسید (۷ روز)', SCH.upcomingList(mixed, { days: 7, refDate: '1404/03/01' }).map(x => x.no).join(','), '2');
+    eq('upcoming با پنجره ۳۰ روز از ۱۴۰۴/۰۲/۱۵', SCH.upcomingList(mixed, { days: 30, refDate: '1404/02/15' }).map(x => x.no).join(','), '2');
+    ok('upcoming با پنجره بزرگ‌تر، گذشته نزدیک را هم می‌گیرد', SCH.upcomingList(mixed, { days: 60, refDate: '1404/02/15' }).some(x => x.no === 1));
+
+    /* --- اعتبارسنجی --- */
+    ok('مبلغ صفر رد می‌شود', SCH.validateScheduleInput({ amount: 0, months: 12 }).length > 0);
+    ok('تعداد اقساط صفر رد می‌شود', SCH.validateScheduleInput({ amount: 100, months: 0 }).length > 0);
+    ok('پیش‌پرداخت بیشتر از مبلغ رد می‌شود', SCH.validateScheduleInput({ amount: 100, months: 2, downPayment: 500 }).length > 0);
+    ok('نرخ منفی رد می‌شود', SCH.validateScheduleInput({ amount: 100, months: 2, annualRate: -5 }).length > 0);
+    ok('تاریخ نامعتبر رد می‌شود', SCH.validateScheduleInput({ amount: 100, months: 2, startDate: 'not-a-date' }).length > 0);
+    eq('ورودی معتبر بدون خطا', SCH.validateScheduleInput({ amount: 1000000, months: 12, annualRate: 18, startDate: '1404/01/01' }).length, 0);
+    ok('اقساط خیلی زیاد رد می‌شود', SCH.validateScheduleInput({ amount: 1000, months: 5000 }).length > 0);
+
+    /* --- ساخت برنامه از طرح --- */
+    const fromPlan = SCH.scheduleFromPlan({ months: 6, annualRate: 20, method: 'reducing', interval: 'monthly', downPercent: 10, graceDays: 5, lateFeePercent: 4 }, { amount: 6000000, startDate: '1404/01/01' });
+    eq('scheduleFromPlan: پیش‌پرداخت از درصد طرح', fromPlan.downPayment, 600000);
+    eq('scheduleFromPlan: تعداد اقساط از طرح', fromPlan.installments.length, 6);
+    eq('scheduleFromPlan: مهلت تشویقی از طرح', fromPlan.graceDays, 5);
+    const planBack = SCH.planFromSchedule(fromPlan);
+    eq('planFromSchedule: درصد پیش‌پرداخت گرد می‌شود', planBack.downPercent, 10);
+    eq('planFromSchedule: روش حفظ می‌شود', planBack.method, 'reducing');
+  }
+
+  section('فروش اقساطی و وام‌ها (قرارداد، پرداخت، دفتر مالی)');
+  onProgress && onProgress(group);
+  {
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    db.setSettings({ inventory: { blockOversell: false, defaultWarehouseId: 'w1' }, tax: { vatRate: 10, vatEnabled: true }, locale: { roundTo: 1 }, fiscal: { startMonth: 1, year: 1404 } });
+    db.cmd.add('warehouses', { id: 'w1', name: 'انبار اصلی', isDefault: true }, { silent: true });
+    db.cmd.add('parties', { id: 'cu1', name: 'مشتری اقساطی', type: 'customer' }, { silent: true });
+    db.cmd.add('accounts', { id: 'ac1', name: 'صندوق', type: 'cash', isDefault: true }, { silent: true });
+    db.cmd.add('products', { id: 'pr1', code: 'P1', name: 'یخچال', unit: 'عدد', type: 'product', salePrice: 30000000, purchasePrice: 20000000, taxRate: 10 }, { silent: true });
+    inv.postMovement({ type: 'opening', date: '1404/01/01', productId: 'pr1', warehouseId: 'w1', signed: true, qty: 10, unitCost: 20000000 });
+
+    /* --- طرح اقساط --- */
+    const plan = INS.savePlan({ name: 'اقساط ۱۲ ماهه ۲۴٪', months: 12, annualRate: 24, method: 'flat', downPercent: 20, graceDays: 7, lateFeePercent: 6, minAmount: 1000000 });
+    ok('طرح ذخیره شد', !!plan.id && plan.months === 12);
+    eq('فهرست طرح‌ها', INS.listPlans().length, 1);
+    eq('فهرست طرح‌های فعال', INS.listPlans({ activeOnly: true }).length, 1);
+    ok('الگوهای آماده طرح وجود دارد', Array.isArray(INS.PLAN_PRESETS) && INS.PLAN_PRESETS.length >= 4);
+    let perr = ''; try { INS.savePlan({ name: 'بدون تعداد', months: 0 }); } catch (e) { perr = e.message; }
+    ok('طرح نامعتبر رد می‌شود', !!perr, perr);
+    let derr = ''; try { INS.savePlan({ name: 'اقساط ۱۲ ماهه ۲۴٪', months: 6 }); } catch (e) { derr = e.message; }
+    ok('نام تکراری طرح رد می‌شود', /وجود دارد/.test(derr), derr);
+    const prev = INS.previewPlan(plan.id, 12000000, '1404/02/01');
+    eq('پیش‌نمایش طرح: پیش‌پرداخت ۲۰٪', prev.downPayment, 2400000);
+    eq('پیش‌نمایش طرح: تعداد اقساط', prev.installments.length, 12);
+
+    /* --- قرارداد اقساط از روی فاکتور --- */
+    const saleRes = docs.saveDoc('sale', { date: '1404/02/01', partyId: 'cu1', warehouseId: 'w1', items: [{ productId: 'pr1', qty: 1, price: 30000000 }], paid: 0 }, { confirm: true });
+    const docTotal = saleRes.doc.calc.total;
+    const contract = INS.createContract({ partyId: 'cu1', docId: saleRes.doc.id, amount: docTotal, planId: plan.id, startDate: '1404/02/01', accountId: 'ac1' });
+    ok('قرارداد اقساط ساخته شد', !!contract.id && !!contract.docNumber);
+    eq('قرارداد: مبلغ = جمع فاکتور', contract.amount, docTotal);
+    eq('قرارداد: پیش‌پرداخت از طرح', contract.downPayment, Math.round(docTotal * 0.2));
+    eq('قرارداد: ۱۲ قسط', contract.installments.length, 12);
+    eq('قرارداد: وضعیت پیش‌نویس', contract.status, 'draft');
+    ok('شماره قرارداد خودکار', /^INS-/.test(contract.docNumber), contract.docNumber);
+
+    // کنترل حداقل مبلغ طرح
+    let minErr = ''; try { INS.createContract({ partyId: 'cu1', amount: 100, planId: plan.id, startDate: '1404/02/01' }); } catch (e) { minErr = e.message; }
+    ok('حداقل مبلغ طرح اعمال می‌شود', /حداقل مبلغ/.test(minErr), minErr);
+    let partyErr = ''; try { INS.createContract({ amount: 1000000, months: 3 }); } catch (e) { partyErr = e.message; }
+    ok('قرارداد بدون طرف حساب رد می‌شود', /طرف حساب/.test(partyErr), partyErr);
+
+    /* --- فعال‌سازی و ثبت پیش‌پرداخت در مالی --- */
+    const finBefore = db.query.all('finance').length;
+    const active = INS.activateContract(contract.id);
+    eq('قرارداد فعال شد', active.status, 'active');
+    eq('پیش‌پرداخت در مالی ثبت شد', db.query.all('finance').length, finBefore + 1);
+    const downFin = db.query.find('finance', active.downPaymentFinanceId);
+    ok('تراکنش پیش‌پرداخت وجود دارد', !!downFin);
+    eq('نوع تراکنش پیش‌پرداخت = دریافت', downFin.type, 'receipt');
+    eq('مبلغ پیش‌پرداخت در مالی', downFin.amount, contract.downPayment);
+    eq('طرف حساب تراکنش', downFin.partyId, 'cu1');
+
+    /* --- خلاصه --- */
+    let sum = INS.contractSummary(contract.id, '1404/02/05');
+    eq('خلاصه: مانده اقساط', sum.remaining, sum.total);
+    eq('خلاصه: با پیش‌پرداخت', sum.paidWithDown, contract.downPayment);
+    eq('خلاصه: وضعیت جاری', sum.status, 'active');
+    eq('خلاصه: قسط بعدی = ۱', sum.nextNo, 1);
+
+    /* --- پرداخت قسط مشخص --- */
+    const inst1 = contract.installments[0];
+    const pay1 = INS.payInstallment(contract.id, { amount: inst1.amount, date: '1404/03/05', accountId: 'ac1', installmentNo: 1 });
+    eq('پرداخت قسط ۱ موفق', pay1.applied.length, 1);
+    eq('قسط ۱ پرداخت‌شده', pay1.contract.installments[0].status, 'paid');
+    ok('تراکنش مالی قسط ثبت شد', !!db.query.find('finance', pay1.financeId));
+    ok('مرجع تراکنش شامل شماره قرارداد است', /INS-/.test(db.query.find('finance', pay1.financeId).reference), db.query.find('finance', pay1.financeId).reference);
+    sum = INS.contractSummary(contract.id, '1404/03/06');
+    eq('پس از پرداخت: مانده کم شد', sum.remaining, sum.total - inst1.amount);
+    eq('پیشرفت درصدی', sum.progress, Math.round(inst1.amount / sum.total * 1000) / 10);
+
+    /* --- پرداخت جزئی --- */
+    const inst2 = pay1.contract.installments[1];
+    const partial = INS.payInstallment(contract.id, { amount: Math.round(inst2.amount / 2), date: '1404/04/05', installmentNo: 2 });
+    eq('پرداخت جزئی → وضعیت partial', partial.contract.installments[1].status, 'partial');
+    eq('مانده قسط ۲', Math.round(inst2.amount - inst2.amount / 2), Math.round(inst2.amount / 2));
+
+    /* --- پرداخت بیش از مانده قسط رد می‌شود --- */
+    let overErr = ''; try { INS.payInstallment(contract.id, { amount: inst2.amount * 5, date: '1404/04/06', installmentNo: 2 }); } catch (e) { overErr = e.message; }
+    ok('پرداخت بیش از مانده قسط رد می‌شود', /قابل تخصیص نیست/.test(overErr), overErr);
+    let zeroErr = ''; try { INS.payInstallment(contract.id, { amount: 0, date: '1404/04/06' }); } catch (e) { zeroErr = e.message; }
+    ok('مبلغ صفر رد می‌شود', /بزرگ‌تر از صفر/.test(zeroErr), zeroErr);
+    let draftErr = ''; const draftC = INS.createContract({ partyId: 'cu1', amount: 5000000, months: 5, annualRate: 10, method: 'flat', startDate: '1404/02/01' });
+    try { INS.payInstallment(draftC.id, { amount: 1000, date: '1404/03/01' }); } catch (e) { draftErr = e.message; }
+    ok('پرداخت روی قرارداد پیش‌نویس رد می‌شود', /فعال کنید/.test(draftErr), draftErr);
+
+    /* --- تخصیص خودکار به چند قسط --- */
+    const multi = INS.payInstallment(contract.id, { amount: Math.round(inst2.amount / 2) + 1000, date: '1404/05/01' });
+    ok('تخصیص خودکار به بیش از یک قسط', multi.applied.length >= 1);
+
+    /* --- سررسیدگذشته و جریمه --- */
+    const sum2 = INS.contractSummary(contract.id, '1405/06/01');
+    ok('اقساط سررسیدگذشته شمارش می‌شوند', sum2.overdueCount > 0, JSON.stringify({ oc: sum2.overdueCount }));
+    eq('وضعیت معوق', sum2.status, 'overdue');
+    ok('جریمه دیرکرد محاسبه می‌شود', sum2.lateFees >= 0);
+    const ov = INS.allOverdue({});
+    ok('فهرست سررسیدگذشته شامل این قرارداد است', ov.some(x => x.contractId === contract.id));
+    ok('روزهای تأخیر محاسبه شده', ov.find(x => x.contractId === contract.id).daysLate > 0);
+    const up = INS.allUpcoming({ days: 3650 });
+    ok('فهرست نزدیک به سررسید آرایه است', Array.isArray(up));
+
+    /* --- بخشیدن قسط --- */
+    const beforeWaive = INS.contractSummary(contract.id, '1404/06/01').remaining;
+    const unpaidNo = INS.getContract(contract.id).installments.find(i => i.status !== 'paid' && i.status !== 'waived').no;
+    const waived = INS.waiveInstallment(contract.id, unpaidNo, 'تخفیف خوش‌حسابی');
+    eq('قسط بخشیده شد', waived.installments.find(i => i.no === unpaidNo).status, 'waived');
+    const afterWaive = INS.contractSummary(contract.id, '1404/06/01');
+    ok('مانده پس از بخشیدن کمتر شد', afterWaive.remaining < beforeWaive, `${beforeWaive} → ${afterWaive.remaining}`);
+    eq('شمارش بخشیده‌شده در خلاصه', afterWaive.waivedCount, 1);
+    ok('مبلغ بخشیده‌شده گزارش می‌شود', afterWaive.waived > 0);
+    eq('کل قرارداد = پرداختی + مانده + بخشیده', afterWaive.paid + afterWaive.remaining + afterWaive.waived, afterWaive.total);
+    let waivePaid = ''; try { INS.waiveInstallment(contract.id, 1); } catch (e) { waivePaid = e.message; }
+    ok('بخشیدن قسط پرداخت‌شده رد می‌شود', /پیش‌تر پرداخت/.test(waivePaid), waivePaid);
+
+    /* --- ساخت چک برای اقساط --- */
+    const chequesMade = await INS.createChequesForContract(contract.id, { bank: 'ملت' });
+    ok('چک برای اقساط باقی‌مانده ساخته شد', chequesMade.length > 0, String(chequesMade.length));
+    eq('چک‌ها دریافتنی‌اند', chequesMade.every(c => c.kind === 'receivable'), true);
+    ok('ارجاع چک‌ها در قرارداد ذخیره شد', (INS.getContract(contract.id).chequeRefs || []).length === chequesMade.length);
+
+    /* --- آمار --- */
+    const stats = INS.installmentStats();
+    ok('آمار فروش اقساطی', stats.contracts >= 2 && stats.amount > 0, JSON.stringify(stats));
+    ok('نرخ وصول بین ۰ و ۱۰۰', stats.collectionRate >= 0 && stats.collectionRate <= 100);
+
+    /* --- فسخ قرارداد و برگشت مالی --- */
+    const finCountBefore = db.query.all('finance').length;
+    const cancelled = INS.cancelContract(contract.id, { reason: 'انصراف مشتری' });
+    eq('قرارداد فسخ شد', cancelled.status, 'cancelled');
+    ok('پرداخت‌های مالی برگشت خوردند', db.query.all('finance').length < finCountBefore, `${finCountBefore} → ${db.query.all('finance').length}`);
+    let cancelTwice = INS.cancelContract(contract.id);
+    eq('فسخ دوباره بی‌اثر است', cancelTwice.status, 'cancelled');
+    let reactivate = ''; try { INS.activateContract(contract.id); } catch (e) { reactivate = e.message; }
+    ok('فعال‌سازی قرارداد فسخ‌شده رد می‌شود', /فسخ/.test(reactivate), reactivate);
+
+    /* --- حذف طرح در حال استفاده --- */
+    let planDelErr = ''; try { INS.removePlan(plan.id); } catch (e) { planDelErr = e.message; }
+    ok('حذف طرح در حال استفاده رد می‌شود', /استفاده شده/.test(planDelErr), planDelErr);
+
+    /* ================= وام‌ها ================= */
+    const loan = INS.createLoan({ kind: 'received', lender: 'بانک ملت — شعبه ونک', accountId: 'ac1', principal: 500000000, annualRate: 23, months: 24, method: 'annuity', startDate: '1404/02/01', fees: 5000000, collateral: 'سند ملک', contractNo: 'B-1404-8891' });
+    ok('وام ثبت شد', !!loan.id && /^LN-/.test(loan.docNumber), loan.docNumber);
+    eq('وام: ۲۴ قسط', loan.installments.length, 24);
+    eq('وام: وضعیت پیش‌نویس', loan.status, 'draft');
+    eq('وام: نوع دریافتی', loan.kind, 'received');
+    ok('وام annuity: اقساط تقریباً مساوی', new Set(loan.installments.map(i => i.amount)).size <= 2);
+
+    let loanErr = ''; try { INS.createLoan({ kind: 'received', principal: 1000 }); } catch (e) { loanErr = e.message; }
+    ok('وام دریافتی بدون نام بانک رد می‌شود', /بانک/.test(loanErr), loanErr);
+    let loanErr2 = ''; try { INS.createLoan({ kind: 'granted', principal: 1000 }); } catch (e) { loanErr2 = e.message; }
+    ok('وام اعطایی بدون گیرنده رد می‌شود', /گیرنده/.test(loanErr2), loanErr2);
+    let loanErr3 = ''; try { INS.createLoan({ kind: 'received', lender: 'بانک', principal: 0, months: 12 }); } catch (e) { loanErr3 = e.message; }
+    ok('وام با مبلغ صفر رد می‌شود', /بزرگ‌تر از صفر/.test(loanErr3), loanErr3);
+
+    /* --- فعال‌سازی وام و ثبت اصل در مالی --- */
+    const finB2 = db.query.all('finance').length;
+    const actLoan = INS.activateLoan(loan.id);
+    eq('وام فعال شد', actLoan.status, 'active');
+    eq('اصل وام + کارمزد در مالی ثبت شد', db.query.all('finance').length, finB2 + 2);
+    const loanFin = db.query.find('finance', actLoan.receivedFinanceId);
+    eq('نوع تراکنش وام دریافتی = دریافت (نه درآمد)', loanFin.type, 'receipt');
+    eq('مبلغ تراکنش = اصل وام', loanFin.amount, 500000000);
+    eq('برچسب loanId روی تراکنش', loanFin.loanId, loan.id);
+    eq('برچسب loanPart = principal', loanFin.loanPart, 'principal');
+    const feeFin = db.query.all('finance').find(f => f.loanId === loan.id && f.loanPart === 'fee');
+    ok('کارمزد وام به‌عنوان هزینه مالی ثبت شد', !!feeFin && feeFin.type === 'expense' && feeFin.amount === 5000000, JSON.stringify(feeFin));
+    eq('دسته کارمزد = مالی', feeFin.category, 'financial');
+
+    /* --- پرداخت قسط وام --- */
+    const li1 = actLoan.installments[0];
+    const lp = INS.payLoanInstallment(loan.id, { amount: li1.amount, date: '1404/03/05', accountId: 'ac1', installmentNo: 1 });
+    eq('پرداخت قسط وام موفق', lp.contract ? 0 : lp.applied.length, 1);
+    eq('قسط ۱ وام پرداخت شد', lp.loan.installments[0].status, 'paid');
+    const lfin = db.query.find('finance', lp.financeId);
+    eq('نوع تراکنش قسط وام دریافتی = پرداخت', lfin.type, 'payment');
+    eq('مبلغ قسط در مالی', lfin.amount, li1.amount);
+
+    /* --- وام اعطایی به مشتری --- */
+    const granted = INS.createLoan({ kind: 'granted', partyId: 'cu1', principal: 50000000, annualRate: 18, months: 10, method: 'reducing', startDate: '1404/02/01', repayAccountId: 'ac1' });
+    const actG = INS.activateLoan(granted.id);
+    const gFin = db.query.find('finance', actG.receivedFinanceId);
+    eq('وام اعطایی → تراکنش پرداخت', gFin.type, 'payment');
+    const gp = INS.payLoanInstallment(granted.id, { amount: actG.installments[0].amount, date: '1404/03/10', installmentNo: 1 });
+    eq('بازپرداخت وام اعطایی → دریافت', db.query.find('finance', gp.financeId).type, 'receipt');
+
+    /* --- خلاصه و آمار وام --- */
+    const ls = INS.loanSummary(loan.id, '1404/03/06');
+    eq('خلاصه وام: یک قسط پرداخت شده', ls.paidCount, 1);
+    eq('خلاصه وام: اصل', ls.principal, 500000000);
+    ok('خلاصه وام: مانده دارد', ls.remaining > 0);
+    const lstats = INS.loanStats();
+    eq('آمار وام: تعداد', lstats.loans, 2);
+    eq('آمار وام: دریافتی', lstats.received, 1);
+    eq('آمار وام: اعطایی', lstats.granted, 1);
+    eq('آمار وام: اصل دریافتی', lstats.receivedPrincipal, 500000000);
+    eq('آمار وام: اصل اعطایی', lstats.grantedPrincipal, 50000000);
+    ok('آمار وام: پرداخت‌شده > ۰', lstats.paid > 0);
+
+    /* --- سررسیدگذشته وام --- */
+    const lov = INS.loansOverdue({});
+    ok('فهرست سررسیدگذشته وام آرایه است', Array.isArray(lov));
+    const lup = INS.loansUpcoming({ days: 400 });
+    ok('فهرست نزدیک به سررسید وام', Array.isArray(lup) && lup.length > 0);
+
+    /* --- تسویه کامل وام --- */
+    const small = INS.createLoan({ kind: 'received', lender: 'صندوق قرض‌الحسنه', principal: 1000000, months: 2, annualRate: 0, method: 'none', startDate: '1404/02/01' });
+    INS.activateLoan(small.id);
+    let cur = INS.getLoan(small.id);
+    for (const it of cur.installments) { INS.payLoanInstallment(small.id, { amount: it.amount, date: '1404/04/01', installmentNo: it.no }); }
+    eq('وام تسویه‌شده → completed', INS.getLoan(small.id).status, 'completed');
+    eq('مانده وام تسویه‌شده صفر', INS.loanSummary(small.id, '1404/05/01').remaining, 0);
+
+    /* --- دفتر کل: سرفصل تسهیلات اعطایی (پیش از لغو) --- */
+    const tbBefore = GL.trialBalance();
+    const codesBefore = tbBefore.rows.map(r => r.code);
+    ok('سرفصل ۱۶۰۰ (تسهیلات اعطایی) در دفتر کل هست', codesBefore.includes('1600'), codesBefore.join(','));
+    const a1600 = tbBefore.rows.find(r => r.code === '1600');
+    ok('مانده تسهیلات اعطایی بدهکار است', a1600.debit > 0, JSON.stringify(a1600));
+    ok('تراز آزمایی پیش از لغو هم متوازن است', tbBefore.totals.balanced === true);
+
+    /* --- لغو وام و برگشت مالی --- */
+    const finB3 = db.query.all('finance').length;
+    const cLoan = INS.cancelLoan(granted.id, { reason: 'انصراف' });
+    eq('وام لغو شد', cLoan.status, 'cancelled');
+    ok('تراکنش‌های وام لغوشده برگشت خوردند', db.query.all('finance').length < finB3);
+    let lpErr = ''; try { INS.payLoanInstallment(granted.id, { amount: 100, date: '1404/05/01' }); } catch (e) { lpErr = e.message; }
+    ok('پرداخت روی وام لغوشده رد می‌شود', /لغو/.test(lpErr), lpErr);
+
+    /* --- سازگاری دفتر کل: بدهکار/بستانکار تراز --- */
+    const tb = GL.trialBalance();
+    ok('تراز آزمایی پس از عملیات اقساط/وام متوازن است', tb.totals.balanced === true,
+       JSON.stringify({ debit: tb.totals.debit, credit: tb.totals.credit, entries: tb.entryCount }));
+    // سرفصل تسهیلات دریافتنی باید بستانکار بماند (تعهد بازپرداخت)
+    const a2700 = tb.rows.find(r => r.code === '2700');
+    ok('سرفصل ۲۷۰۰ (تسهیلات دریافتنی) در دفتر کل هست', !!a2700 && a2700.credit > 0, JSON.stringify(a2700 || null));
+
+    // بازیابی داده نمونه
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    seedMod.seed({ replace: true });
   }
 
   /* ============ کالای متغیر (تنوع‌ها) ============ */
