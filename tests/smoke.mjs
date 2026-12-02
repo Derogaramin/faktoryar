@@ -111,6 +111,11 @@ const VIEWS = [
   ['report-cash', () => import('../assets/js/views/reports.js'), 'cashReportView', {}],
   ['report-production', () => import('../assets/js/views/reports.js'), 'productionReportView', {}],
   ['report-compare', () => import('../assets/js/views/reports.js'), 'compareView', {}],
+  ['hardware', () => import('../assets/js/views/hardware.js'), 'default', {}],
+  ['installments', () => import('../assets/js/views/installments.js'), 'default', {}],
+  ['installments:loans', () => import('../assets/js/views/installments.js'), 'default', { tab: 'loans' }],
+  ['installments:plans', () => import('../assets/js/views/installments.js'), 'default', { tab: 'plans' }],
+  ['installments:overdue', () => import('../assets/js/views/installments.js'), 'default', { tab: 'overdue' }],
   ['settings', () => import('../assets/js/views/settings.js'), 'default', {}],
   ['data', () => import('../assets/js/views/data.js'), 'default', {}],
   ['users', () => import('../assets/js/views/users.js'), 'default', {}],
@@ -314,6 +319,116 @@ try {
 } catch (e) {
   fail++;
   console.log('  ✗ فرم فاکتور تنوع‌آگاه — ' + e.message);
+  if (e.stack) console.log('     ' + String(e.stack).split('\n').slice(1, 4).join('\n     '));
+}
+
+// ---- آزمون سخت‌افزار: بارکدخوان و ترازو در فاکتور ----
+try {
+  const before = errors.length;
+  document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+  const bus = await import('../assets/js/services/hardwareBus.js');
+  bus._resetForTests();
+  bus.saveHwSettings({ barcode: { enabled: true, mode: 'manual', autoAddToInvoice: true, autoQty: 2, beepOnScan: false, unknownAction: 'notify' }, scale: { mode: 'manual', unit: 'kg', stableOnly: true, tare: 0, priceMode: 'perKg' } });
+
+  // یک کالای دارای بارکد از داده نمونه پیدا کن
+  const target = db.query.all('products').map(p => {
+    for (const v of (p.variants || [])) if (v.barcode) return { p, v };
+    return p.barcode ? { p, v: null } : null;
+  }).filter(Boolean)[0];
+  if (!target) throw new Error('کالای دارای بارکد در داده نمونه نیست');
+  const scanCode = target.v ? target.v.barcode : target.p.barcode;
+
+  const df = await import('../assets/js/views/docForm.js');
+  const node = await df.default({ type: 'sale', new: '1' });
+  content.innerHTML = '';
+  content.appendChild(node);
+  document.dispatchEvent(new window.Event('view-rendered'));
+
+  // شبیه‌سازی اسکن
+  const r = bus.handleScan(scanCode, { source: 'test', silent: true });
+  if (!r.product) throw new Error('resolveScan بارکد نمونه را پیدا نکرد: ' + scanCode);
+  await new Promise(res => setTimeout(res, 60));
+  const rows = content.querySelectorAll('table.items tbody tr');
+  if (!rows.length) throw new Error('پس از اسکن، ردیفی به فاکتور اضافه نشد');
+  const qtyVal = content.querySelector('table.items tbody tr input[aria-label="تعداد"]').value;
+  if (Number(qtyVal) !== 2) throw new Error('تعداد از تنظیم autoQty نگرفته شد: ' + qtyVal);
+  pass++; console.log('  ✓ بارکدخوان: اسکن «' + (target.v ? target.v.name || target.p.name : target.p.name) + '» به فاکتور اضافه شد (تعداد ۲)');
+
+  // اسکن دوباره همان بارکد → افزایش تعداد، نه ردیف جدید
+  bus.handleScan(scanCode, { source: 'test', silent: true });
+  await new Promise(res => setTimeout(res, 60));
+  const rows2 = content.querySelectorAll('table.items tbody tr');
+  if (rows2.length !== rows.length) throw new Error(`اسکن تکراری ردیف جدید ساخت (${rows.length} → ${rows2.length})`);
+  const qty2 = content.querySelector('table.items tbody tr input[aria-label="تعداد"]').value;
+  if (Number(qty2) !== 4) throw new Error('اسکن تکراری تعداد را افزایش نداد: ' + qty2);
+  pass++; console.log('  ✓ بارکدخوان: اسکن تکراری تعداد را به ۴ افزایش داد (بدون ردیف اضافی)');
+
+  // بارکد ناشناخته
+  const unknown = bus.handleScan('9999999999999', { source: 'test', silent: true });
+  await new Promise(res => setTimeout(res, 40));
+  if (unknown.product) throw new Error('بارکد ناشناخته به کالا نگاشت شد');
+  if (content.querySelectorAll('table.items tbody tr').length !== rows.length) throw new Error('بارکد ناشناخته ردیف اضافه کرد');
+  pass++; console.log('  ✓ بارکد ناشناخته: فقط هشدار، بدون افزودن ردیف');
+
+  // ترازو → وزن در ردیف
+  bus.setManualWeight(2.5, 'kg');
+  await new Promise(res => setTimeout(res, 40));
+  const w = bus.lastWeight({ requireStable: true });
+  if (!w || w.weight !== 2.5) throw new Error('وزن دستی ثبت نشد: ' + JSON.stringify(w));
+  const scaleBtn = [...content.querySelectorAll('.card-actions .btn')].find(b => /ترازو/.test(b.textContent));
+  if (!scaleBtn) throw new Error('دکمه «وزن از ترازو» در فرم فاکتور نیست');
+  scaleBtn.click();
+  await new Promise(res => setTimeout(res, 60));
+  const qtyW = content.querySelector('table.items tbody tr input[aria-label="تعداد"]').value;
+  if (Number(qtyW) !== 2.5) throw new Error('وزن ترازو در تعداد ردیف نگذاشته شد: ' + qtyW);
+  pass++; console.log('  ✓ ترازو: وزن ۲٫۵ کیلوگرم در تعداد ردیف گذاشته شد');
+
+  // ظرف (tare)
+  bus.saveHwSettings({ scale: { tare: 0.5 } });
+  bus.setManualWeight(3, 'kg');
+  const wt = bus.hwStatus().scale.last;
+  if (Math.abs(wt.weight - 2.5) > 1e-9) throw new Error('ظرف از وزن کم نشد: ' + JSON.stringify(wt));
+  pass++; console.log('  ✓ ترازو: ظرف (tare=۰٫۵) از وزن کم شد → ' + wt.weight);
+  bus.saveHwSettings({ scale: { tare: 0 } });
+
+  // کارتخوان: ثبت تراکنش دستی
+  const tx = bus.recordPosTx({ amount: 1250000, cardNumber: '6037991234561234', authCode: '654321', rrn: '123456789012', status: 'success' });
+  if (tx.amount !== 1250000) throw new Error('مبلغ تراکنش ثبت نشد');
+  if (tx.cardNumber !== '6037 **** **** 1234') throw new Error('شماره کارت پوشانده نشد: ' + tx.cardNumber);
+  if (tx.bank !== 'ملی') throw new Error('بانک از BIN شناسایی نشد: ' + tx.bank);
+  pass++; console.log('  ✓ کارتخوان: ثبت تراکنش با پوشاندن کارت و شناسایی بانک');
+
+  // نمای سخت‌افزار رندر شود و پنل‌ها را داشته باشد
+  bus._resetForTests();
+  const hwView = await (await import('../assets/js/views/hardware.js')).default({});
+  content.innerHTML = '';
+  content.appendChild(hwView);
+  const panels = content.querySelectorAll('.hw-panel');
+  if (panels.length < 4) throw new Error('تعداد پنل‌های سخت‌افزار کمتر از ۴ است: ' + panels.length);
+  const headTitles = [...content.querySelectorAll('.hw-head b')].map(b => b.textContent.trim());
+  for (const need of ['بارکدخوان', 'ترازوی دیجیتال', 'پرینتر فروشگاهی', 'دستگاه کارتخوان']) {
+    if (!headTitles.some(t => t.includes(need))) throw new Error('پنل «' + need + '» نیست: ' + headTitles.join('|'));
+  }
+  if (!content.querySelector('.hw-preview')) throw new Error('پیش‌نمایش بایت‌های ESC/POS رندر نشد');
+  if (!content.querySelector('.hw-cap')) throw new Error('کارت قابلیت‌های مرورگر رندر نشد');
+  pass++; console.log('  ✓ نمای سخت‌افزار: ۴ پنل + پیش‌نمایش ESC/POS + قابلیت‌های مرورگر');
+
+  // دکمه «ثبت وزن دستی» کار کند
+  const wInp = content.querySelector('.hw-panel:nth-of-type(2) .hw-manual input') || [...content.querySelectorAll('.hw-manual input.inp')][1];
+  if (wInp) {
+    wInp.value = '1.75';
+    const setBtn = [...content.querySelectorAll('.hw-manual .btn')].find(b => /ثبت وزن دستی/.test(b.textContent));
+    if (setBtn) { setBtn.click(); await new Promise(res => setTimeout(res, 40));
+      const lw = bus.hwStatus().scale.last;
+      if (!lw || lw.weight !== 1.75) throw new Error('ثبت وزن دستی از رابط کار نکرد: ' + JSON.stringify(lw));
+      pass++; console.log('  ✓ ترازو: ثبت وزن دستی از رابط کاربری (۱٫۷۵ کیلوگرم)'); }
+  }
+
+  bus._resetForTests();
+  if (errors.length > before) throw new Error('خطای کنسول: ' + errors.slice(before).join(' | ').slice(0, 250));
+} catch (e) {
+  fail++;
+  console.log('  ✗ سخت‌افزار در فاکتور — ' + e.message);
   if (e.stack) console.log('     ' + String(e.stack).split('\n').slice(1, 4).join('\n     '));
 }
 
