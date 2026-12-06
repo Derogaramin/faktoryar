@@ -14,6 +14,64 @@
 
 ---
 
+## [v1.4.1] — ۱۴۰۵/۰۹/۲۳
+
+### 🔒 امنیت (P0 — بحرانی)
+- **fix(reports/index):** هماهنگی COGS گزارش سود و زیان با دفتر کل — استفاده از
+  `m.amount` ذخیره‌شده به‌جای بازمحاسبه‌ی `|qty| × unitCost`. ریشه‌ی آزمون شکست‌خورده‌ی
+  `core-tests.js:677` (اختلاف ۴ ریالی) برطرف شد.
+- **fix(users/view) [V-01]:** اصلاح دور زدن PIN هنگام «ورود به‌عنوان کاربر». شرط
+  `if (r.pin)` همیشه false بود (چون `migratePinHashes` فیلد `pin` را `delete` می‌کرد)؛
+  به `if (r.pinHash)` تغییر یافت.
+- **fix(ui/auth) [V-02]:** افزودن `promptPin()` به `showUserMenu` — پیش از تعویض کاربر،
+  PIN پرسیده می‌شود. تابع `promptPin` به‌عنوان کمکی مشترک استخراج شد.
+- **fix(server/schema) [V-03]:** حذف کامل کاربران پیش‌فرض با رمز `Faktoryar@1404` از
+  `schema.sql`. افزودن ستون `must_change_password` به `fk_users`.
+- **fix(server/install) [V-03]:** فیلد `admin_pass` از `type=text` با `value=Faktoryar@1404`
+  به `type=password` با `required` و `minlength=8` و بدون مقدار پیش‌فرض. اعتبارسنجی
+  طول و ساخت کاربر با `must_change_password=1`.
+- **fix(server/api) [V-04]:** افزودن `guardProductionSecrets()` — اگر `DB_PASS`،
+  `API_KEY` یا `TOKEN_SECRET` با `CHANGE_ME` شروع شوند، سرور با ۵۰۰ متوقف می‌شود.
+- **fix(server/config) [V-05]:** `ALLOWED_ORIGINS` پیش‌فرض از `['*']` به `[]` (هیچ)
+  تغییر یافت. پاسخ `ping` اکنون شامل `warnings` و `corsOpen` است.
+
+### 🔐 امنیت (P1 — مهم)
+- **fix(index.html) [V-12]:** افزودن `integrity="sha384-..."` و `crossorigin="anonymous"`
+  به چهار تگ vendor (jspdf، html2canvas، xlsx، chart) برای SRI.
+- **fix(index.html) [V-13]:** افزودن `<meta http-equiv="Content-Security-Policy">` با
+  `default-src 'self'`، `object-src 'none'`، `base-uri 'self'`، `frame-ancestors 'self'`.
+- **fix(server/auth) [V-09]:** حذف پذیرش توکن از `?token=` در query string (نشت به
+  access log/Referer). توکن فقط از Authorization/X-Auth-Token/بدنه‌ی POST خوانده می‌شود.
+- **fix(server/config) [V-06]:** حذف ثابت موهوم `CSRF_PROTECTION`. احراز هویت
+  مبتنی بر هدر است نه کوکی، پس CSRF سنتی لازم نیست.
+- **fix(server/config) [V-10]:** `TOKEN_TTL` از ۷ روز به ۸ ساعت کاهش یافت.
+- **fix(server/config) [V-18]:** `MAX_BODY_BYTES` از ۶۴MB به ۸MB کاهش یافت.
+- **feat(server/audit) [V-16]:** افزودن جدول `fk_audit_log` به schema + ثبت رویدادهای
+  `login`، `failed_login`، `logout`، `backup_pull` سمت سرور.
+
+### 🏗 استقرار
+- **feat(deploy):** افزودن فایل‌های کامل Docker (Dockerfile، docker-compose.yml،
+  nginx.conf، apache.htaccess، apache-vhost.conf، deploy.sh، docker-entrypoint.sh،
+  .env.example، .dockerignore، README.md). راهنمای فارسی استقرار با ۱۲ زیردستور.
+
+### 📚 مستندات
+- **docs(review):** افزودن بسته‌ی جامع بررسی پروژه در `docs/review/` شامل ۹ گزارش
+  تحلیلی (توسعه، امنیت، استقرار، منتقد، حسابدار، دسترس‌پذیری، ۱۰۰۰ کاربر، تست
+  بصری، جمع‌بندی)، ۷ اسکرین‌شات و داده‌ی خام نظرات ۱۰۰۰ کاربر.
+
+### 🧹 پاکیزی کد
+- **refactor(costing):** حذف شرط گمراه‌کننده‌ی `(vatEnabled || true)` در `costing.js:88`.
+- **refactor(utils):** استخراج `cmpJalali(a,b)` به `utils/jalaali.js` و حذف دو نسخه‌ی
+  تکراری در `domain/documents.js` (cmpDate) و `domain/finance.js` (cmp).
+- **chore(app):** حذف کد مرده‌ی `faktoryar_lastRoute` در `beforeunload` (هرگز خوانده
+  نمی‌شد).
+
+### 📦 نسخه‌گذاری
+- ارتقای نسخه ۱.۴.۰ → ۱.۴.۱ در `package.json`، `sw.js`، `assets/js/data/store.js`،
+  `server/config.php`.
+
+---
+
 ## [v1.4.0] — ۱۴۰۵/۰۹/۲۱
 
 ### ✨ افزوده
