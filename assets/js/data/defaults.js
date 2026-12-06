@@ -2,6 +2,8 @@
  * فاکتوریار — مقادیر پیش‌فرض تنظیمات و ثابت‌های سامانه
  */
 import { DEFAULT_HARDWARE_SETTINGS } from '../services/hardware.js';
+import { DEFAULT_MESSAGING_SETTINGS } from '../services/messaging.js';
+import { DEFAULT_LETTER_SETTINGS } from '../domain/letters.js';
 
 export const DEFAULT_SETTINGS = {
   company: {
@@ -112,6 +114,10 @@ export const DEFAULT_SETTINGS = {
   },
   // سخت‌افزار: بارکدخوان، ترازوی دیجیتال، پرینتر فروشگاهی، کارتخوان
   hardware: JSON.parse(JSON.stringify(DEFAULT_HARDWARE_SETTINGS)),
+  // پیام‌رسانی: پنل پیامک، ایمیل، قالب‌ها و ارسال خودکار
+  messaging: JSON.parse(JSON.stringify(DEFAULT_MESSAGING_SETTINGS)),
+  // دبیرخانه و مکاتبات اداری
+  letters: JSON.parse(JSON.stringify(DEFAULT_LETTER_SETTINGS)),
 };
 
 /* --------- ثابت‌های دامنه --------- */
@@ -231,9 +237,9 @@ export const ACCOUNT_TYPES = {
 /** سطوح دسترسی هر نقش (کلیدهای منطقی) */
 export const PERMISSIONS = {
   admin: ['*'],
-  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'installments', 'loans', 'ledger', 'assets', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'hardware', 'settings:view'],
+  accountant: ['dashboard', 'sales', 'purchases', 'finance', 'cheques', 'installments', 'loans', 'ledger', 'assets', 'reports', 'inventory', 'production', 'products', 'parties', 'data', 'mouodian', 'hardware', 'letters', 'settings:view'],
   warehouse: ['dashboard', 'inventory', 'stock', 'stocktake', 'products:view', 'production:view', 'reports:inventory'],
-  sales: ['dashboard', 'sales', 'customers', 'products:view', 'reports:sales', 'finance:view', 'cheques:view', 'installments:view', 'hardware:view'],
+  sales: ['dashboard', 'sales', 'customers', 'crm', 'marketing:view', 'products:view', 'reports:sales', 'finance:view', 'cheques:view', 'installments:view', 'hardware:view'],
   viewer: ['dashboard', 'reports'],
 };
 
@@ -265,6 +271,7 @@ export const ROUTE_PERMISSIONS = {
 
   cheques: 'cheques', ledger: 'ledger', mouodian: 'mouodian', assets: 'assets',
   installments: 'installments', loans: 'loans',
+  crm: 'crm', marketing: 'marketing', messaging: 'messaging', letters: 'letters',
   settings: 'settings', hardware: 'hardware', data: 'data', users: 'users', logs: 'logs',
   guide: 'guide', about: 'guide',
 };
