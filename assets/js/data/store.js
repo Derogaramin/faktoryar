@@ -5,7 +5,7 @@
 import { DEFAULT_SETTINGS } from './defaults.js';
 import { clone, sizeOf, humanSize } from '../utils/helpers.js';
 import { hashPin } from '../utils/sha256.js';
-import { encodeSecret } from '../utils/secret.js';
+import { encodeSecret, isEncoded } from '../utils/secret.js';
 
 export const APP_VERSION = '1.1.1';
 export const STORAGE_KEY = 'faktoryar_db_v1';
@@ -13,7 +13,7 @@ export const AUTOSAVE_KEY = 'faktoryar_autosave_v1';
 export const PREFS_KEY = 'faktoryar_prefs_v1';
 export const QUOTA_WARN_BYTES = 3.6 * 1024 * 1024;
 
-const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'coa', 'outbox', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'letters', 'counters', 'logs', 'users', 'backups'];
+const COLLECTIONS = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'coa', 'outbox', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'coupons', 'priceLists', 'letters', 'counters', 'logs', 'users', 'backups'];
 
 let db = null;
 let dirty = false;
@@ -73,6 +73,7 @@ export function migrate(d) {
   if (!Array.isArray(out.logs)) out.logs = [];
   migratePinHashes(out);
   migrateServerSecrets(out);
+  migrateMessagingSecrets(out);
   return out;
 }
 
@@ -105,6 +106,28 @@ function migrateServerSecrets(d) {
   if (!s.net) s.net = s.status === 'error' ? 'error' : (s.status === 'online' ? 'online' : 'unknown');
   if (!s.auth) s.auth = s.token ? (s.tokenExp && new Date(s.tokenExp).getTime() < Date.now() ? 'expired' : 'valid') : 'none';
   if (s.rememberKey === undefined) s.rememberKey = true;
+}
+
+/**
+ * مهاجرت رمزهای پنل پیامک/ایمیل.
+ * کلید API و گذرواژه هرگز به‌صورت متن روشن در localStorage نمی‌مانند؛
+ * با کلید مشتق‌شده از شناسه دستگاه مبهم‌سازی می‌شوند (مانند رمز سرور).
+ */
+function migrateMessagingSecrets(d) {
+  const m = d && d.settings && d.settings.messaging;
+  if (!m || typeof m !== 'object') return;
+  const seed = (d.meta && d.meta.deviceId) || (d.settings.server && d.settings.server.deviceId) || 'local';
+  if (!m.sms) m.sms = {};
+  if (m.sms.apiKey && !isEncoded(m.sms.apiKey)) {
+    if (m.sms.sessionKeyOnly) { m.sms.apiKey = ''; }          // فقط نشست → ذخیره نمی‌شود
+    else { m.sms.apiKeyEnc = m.sms.apiKeyEnc || encodeSecret(String(m.sms.apiKey), seed); m.sms.apiKey = ''; }
+  }
+  if (m.sms.password && !isEncoded(m.sms.password)) {
+    m.sms.passwordEnc = m.sms.passwordEnc || encodeSecret(String(m.sms.password), seed);
+    m.sms.password = '';
+  }
+  if (!Array.isArray(m.templates)) m.templates = [];
+  if (!m.triggers) m.triggers = {};
 }
 
 function deepMerge(target, src) {
