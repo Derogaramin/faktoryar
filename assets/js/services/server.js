@@ -12,7 +12,7 @@ import { getDB, query, settings, setSettings, log, touch, cmd } from '../data/db
 import { exportAll, importAll } from './io.js';
 import { encodeSecret, decodeSecret } from '../utils/secret.js';
 
-const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'letters', 'users'];
+const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'coupons', 'priceLists', 'letters', 'users'];
 
 /** کدهای خطای سمت سرور که با «ورود دوباره» قابل حل‌اند */
 const AUTH_REASONS = ['no_token', 'invalid_token', 'expired_token', 'unknown_token', 'revoked_token', 'auth_required'];
@@ -233,6 +233,22 @@ function friendlyAuthMessage(e) {
 }
 
 /* ================= عملیات ================= */
+/**
+ * فراخوانی عمومی یک action روی سرور (برای سرویس‌هایی مثل پیامک/ایمیل).
+ * برخلاف call، ورود خودکار را هم انجام می‌دهد و خطا را با راهنمای فارسی برمی‌گرداند.
+ * @param {string} action
+ * @param {Object} payload
+ * @param {Object} [opts] {retryOn401, timeout, query}
+ */
+export async function callRaw(action, payload = null, opts = {}) {
+  await ensureAuth();
+  return await call(action, payload, opts.method || (payload ? 'POST' : 'GET'), {
+    retryOn401: opts.retryOn401 !== false,
+    timeout: opts.timeout || 45000,
+    query: opts.query || null,
+  });
+}
+
 export async function ping() {
   const t0 = Date.now();
   const data = await call('ping', null, null, { retryOn401: false });
