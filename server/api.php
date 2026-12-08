@@ -121,6 +121,17 @@ final class Api
                 self::ok(['items' => Db::all('SELECT id, device_id, note, size_bytes, created_at FROM fk_backups ORDER BY created_at DESC LIMIT 50')]);
                 break;
 
+            case 'send_sms':
+                // پروکسی پنل پیامک — کلید API در مرورگر افشا نمی‌شود و مشکل CORS هم حل می‌شود
+                Auth::requireRole(40);
+                self::ok(self::sendSms($input));
+                break;
+
+            case 'send_email':
+                Auth::requireRole(40);
+                self::ok(self::sendEmail($input));
+                break;
+
             default:
                 self::fail('عملیات ناشناخته: ' . $action, 400);
         }
@@ -366,6 +377,190 @@ final class Api
             self::fail('پشتیبان قابل خواندن نیست', 500);
         }
         return ['payload' => $data, 'pulledAt' => date('c')];
+    }
+
+    /* ================ پیامک (پروکسی پنل) ================ */
+    /**
+     * ارسال پیامک از طریق پنل خارجی.
+     * کلید API از کلاینت می‌آید ولی هرگز در پاسخ/لاگ برگردانده نمی‌شود.
+     * اگر MESSAGING_ENABLED در config.php غیرفعال باشد، درخواست رد می‌شود.
+     */
+    private static function sendSms(array $in): array
+    {
+        if (!defined('MESSAGING_ENABLED') || !MESSAGING_ENABLED) {
+            self::fail('ارسال پیامک سمت سرور غیرفعال است (MESSAGING_ENABLED)', 403, 'messaging_disabled');
+        }
+        $url = trim((string)($in['url'] ?? ''));
+        if ($url === '' || !preg_match('#^https?://#i', $url)) {
+            self::fail('نشانی پنل پیامک معتبر نیست', 400, 'bad_url');
+        }
+        // فقط دامنه‌های مجاز (جلوگیری از SSRF)
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        $allowed = defined('MESSAGING_ALLOWED_HOSTS') ? MESSAGING_ALLOWED_HOSTS : [];
+        if ($allowed && !self::hostAllowed($host, $allowed)) {
+            self::fail('دامنه پنل پیامک در فهرست مجاز سرور نیست: ' . $host, 403, 'host_not_allowed');
+        }
+        $method = strtoupper((string)($in['method'] ?? 'POST')) === 'GET' ? 'GET' : 'POST';
+        $headers = is_array($in['headers'] ?? null) ? $in['headers'] : [];
+        $body = $in['body'] ?? null;
+        $ct = '';
+        foreach ($headers as $k => $v) {
+            if (is_string($k) && strtolower($k) === 'content-type') { $ct = (string)$v; break; }
+        }
+        $payload = '';
+        if ($method === 'POST' && is_array($body)) {
+            if (stripos($ct, 'json') !== false) {
+                $payload = json_encode($body, JSON_UNESCAPED_UNICODE);
+                if ($ct === '') { $ct = 'application/json'; }
+            } else {
+                $flat = [];
+                foreach ($body as $k => $v) { $flat[$k] = is_array($v) ? implode(',', array_map('strval', $v)) : (string)$v; }
+                $payload = http_build_query($flat);
+                if ($ct === '') { $ct = 'application/x-www-form-urlencoded'; }
+            }
+        }
+        $hdr = [];
+        foreach ($headers as $k => $v) {
+            if (!is_string($k) || !is_scalar($v)) { continue; }
+            $lk = strtolower($k);
+            // هدرهای پرخطر/بی‌فایده اجازه عبور ندارند
+            if (in_array($lk, ['host', 'content-length', 'cookie', 'authorization', 'connection', 'transfer-encoding'], true)) { continue; }
+            $hdr[] = $k . ': ' . $v;
+        }
+        if ($ct !== '' && !preg_grep('/^content-type:/i', $hdr)) { $hdr[] = 'Content-Type: ' . $ct; }
+
+        $res = self::httpRequest($url, $method, $payload, $hdr);
+        $decoded = json_decode($res['body'], true);
+        return [
+            'ok' => $res['status'] >= 200 && $res['status'] < 300,
+            'status' => $res['status'],
+            'data' => is_array($decoded) ? $decoded : null,
+            'text' => is_array($decoded) ? '' : mb_substr($res['body'], 0, 400),
+            'error' => $res['error'] ?: '',
+        ];
+    }
+
+    /** بررسی مجازبودن دامنه (پشتیبانی از الگوی *.example.com) */
+    private static function hostAllowed(string $host, array $allowed): bool
+    {
+        if ($host === '') { return false; }
+        foreach ($allowed as $pattern) {
+            $p = strtolower(trim((string)$pattern));
+            if ($p === '' || $p === '*') { return true; }
+            if ($p === $host) { return true; }
+            if (strncmp($p, '*.', 2) === 0) {
+                $suffix = substr($p, 1);            // ".example.com"
+                if (substr($host, -strlen($suffix)) === $suffix) { return true; }
+            }
+        }
+        return false;
+    }
+
+    /** درخواست HTTP خروجی با cURL یا fallback */
+    private static function httpRequest(string $url, string $method, string $payload, array $headers): array
+    {
+        $timeout = defined('MESSAGING_TIMEOUT') ? (int)MESSAGING_TIMEOUT : 20;
+        if (function_exists('curl_init')) {
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_HTTPHEADER => $headers,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            ]);
+            if ($method === 'POST' && $payload !== '') { curl_setopt($ch, CURLOPT_POSTFIELDS, $payload); }
+            $body = curl_exec($ch);
+            $err = curl_error($ch);
+            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            return ['status' => $status ?: 0, 'body' => is_string($body) ? $body : '', 'error' => $err];
+        }
+        // fallback بدون cURL
+        $ctx = stream_context_create(['http' => [
+            'method' => $method,
+            'header' => implode("\r\n", $headers),
+            'content' => $payload,
+            'timeout' => $timeout,
+            'ignore_errors' => true,
+        ]]);
+        $body = @file_get_contents($url, false, $ctx);
+        $status = 0;
+        if (isset($http_response_header[0]) && preg_match('#\s(\d{3})\s#', $http_response_header[0] . ' ', $m)) {
+            $status = (int)$m[1];
+        }
+        return ['status' => $status, 'body' => is_string($body) ? $body : '', 'error' => $body === false ? 'خطا در اتصال به پنل پیامک' : ''];
+    }
+
+    /* ================ ایمیل ================ */
+    /**
+     * ارسال ایمیل با mail() یا SMTP ساده.
+     * پیکربندی از config.php خوانده می‌شود (MAIL_*).
+     */
+    private static function sendEmail(array $in): array
+    {
+        if (!defined('MESSAGING_ENABLED') || !MESSAGING_ENABLED) {
+            self::fail('ارسال ایمیل سمت سرور غیرفعال است (MESSAGING_ENABLED)', 403, 'messaging_disabled');
+        }
+        $to = $in['to'] ?? [];
+        if (is_string($to)) { $to = array_filter(array_map('trim', preg_split('/[,;\s]+/', $to))); }
+        if (!is_array($to) || !count($to)) { self::fail('گیرنده ایمیل مشخص نشده است', 400, 'no_recipient'); }
+        $clean = [];
+        foreach ($to as $addr) {
+            $a = trim((string)$addr);
+            if ($a !== '' && filter_var($a, FILTER_VALIDATE_EMAIL)) { $clean[] = $a; }
+        }
+        if (!count($clean)) { self::fail('نشانی ایمیل معتبر نیست', 400, 'bad_email'); }
+        $subject = trim((string)($in['subject'] ?? ''));
+        $body = (string)($in['body'] ?? '');
+        if ($subject === '' || $body === '') { self::fail('موضوع یا متن ایمیل خالی است', 400, 'empty_mail'); }
+        if (mb_strlen($body) > 200000) { self::fail('متن ایمیل بیش از حد بلند است', 400, 'too_long'); }
+
+        $from = defined('MAIL_FROM') && MAIL_FROM ? MAIL_FROM : ((string)($in['from'] ?? ''));
+        $fromName = defined('MAIL_FROM_NAME') && MAIL_FROM_NAME ? MAIL_FROM_NAME : ((string)($in['fromName'] ?? ''));
+        if ($from === '' || !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            self::fail('نشانی فرستنده (MAIL_FROM) در config.php تنظیم نشده یا معتبر نیست', 400, 'bad_from');
+        }
+        $boundary = 'fk-' . bin2hex(random_bytes(8));
+        $headers = [];
+        $headers[] = 'From: ' . self::encodeHeader($fromName) . ' <' . $from . '>';
+        $replyTo = (string)($in['replyTo'] ?? '');
+        if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) { $headers[] = 'Reply-To: ' . $replyTo; }
+        $headers[] = 'MIME-Version: 1.0';
+        $headers[] = 'Content-Type: multipart/alternative; boundary="' . $boundary . '"';
+        $headers[] = 'X-Mailer: faktoryar';
+        $headers[] = 'Date: ' . date('r');
+
+        $text = preg_replace('/<br\s*\/?>/i', "\n", $body);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = '<html dir="rtl"><body style="font-family:Tahoma,sans-serif;line-height:1.9">'
+            . nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8')) . '</body></html>';
+        $message = "--{$boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+            . chunk_split(base64_encode($text)) . "\r\n"
+            . "--{$boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+            . chunk_split(base64_encode($html)) . "\r\n--{$boundary}--\r\n";
+
+        $sent = @mail(implode(', ', $clean), self::encodeHeader($subject), $message, implode("\r\n", $headers));
+        if (!$sent) {
+            self::fail('ارسال ایمیل ناموفق بود (تابع mail روی سرور فعال نیست یا SMTP تنظیم نشده)', 500, 'mail_failed');
+        }
+        return ['ok' => true, 'messageId' => date('YmdHis') . '-' . bin2hex(random_bytes(4)), 'to' => $clean];
+    }
+
+    /** کدگذاری هدر ایمیل برای متن فارسی */
+    private static function encodeHeader(string $s): string
+    {
+        $s = trim($s);
+        if ($s === '') { return ''; }
+        if (preg_match('/[^\x20-\x7e]/', $s)) {
+            return '=?UTF-8?B?' . base64_encode($s) . '?=';
+        }
+        return $s;
     }
 
     /* ================ آمار ================ */
