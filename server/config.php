@@ -43,7 +43,7 @@ define('ALLOWED_ENTITIES', [
     'documents', 'movements', 'finance', 'production', 'stocktakes',
     'cheques', 'journal', 'assets',
     'installmentPlans', 'installmentContracts', 'loans',
-    'crm', 'messages', 'campaigns', 'letters',
+    'crm', 'messages', 'campaigns', 'coupons', 'priceLists', 'letters',
     'users', 'logs',
 ]);
 
@@ -51,6 +51,30 @@ define('ALLOWED_ENTITIES', [
 date_default_timezone_set('Asia/Tehran');
 define('APP_VERSION', '1.0.0');
 define('DEBUG_MODE', false);   // در محیط عملیاتی حتماً false باشد
+
+/* ---------- ۷-ب. پیام‌رسانی (پروکسی پنل پیامک و ایمیل) ---------- */
+/*
+ * این بخش اختیاری است. اگر MESSAGING_ENABLED را false بگذارید،
+ * کلاینت نمی‌تواند از سرور برای ارسال پیامک/ایمیل استفاده کند
+ * و فقط «ارسال مستقیم از مرورگر» یا «حالت دستی» ممکن است.
+ */
+define('MESSAGING_ENABLED', true);
+
+/* دامنه‌های مجاز پنل پیامک — برای جلوگیری از SSRF.
+ * فهرست خالی = همه دامنه‌ها (توصیه نمی‌شود). */
+define('MESSAGING_ALLOWED_HOSTS', [
+    'api.kavenegar.com', '*.kavenegar.com',
+    'rest.payamak-panel.com', '*.payamak-panel.com',
+    'ippanel.com', '*.ippanel.com',
+    'api.melipayamak.com', '*.melipayamak.com',
+]);
+
+/* مهلت انتظار (ثانیه) برای درخواست خروجی به پنل */
+define('MESSAGING_TIMEOUT', 20);
+
+/* فرستنده ایمیل — اگر خالی بماند، ارسال ایمیل سمت سرور رد می‌شود */
+define('MAIL_FROM', '');
+define('MAIL_FROM_NAME', 'فاکتوریار');
 
 /* ---------- ۸. تنظیمات نمایش خطا ---------- */
 if (DEBUG_MODE) {
