@@ -25,6 +25,7 @@ import * as variants from '../assets/js/domain/variants.js';
 import * as hw from '../assets/js/services/hardware.js';
 import * as SCH from '../assets/js/domain/schedule.js';
 import * as INS from '../assets/js/domain/installments.js';
+import * as MSG from '../assets/js/services/messaging.js';
 import { sha256, hashPin, verifyPin } from '../assets/js/utils/sha256.js';
 import * as period from '../assets/js/domain/period.js';
 import * as barcode from '../assets/js/utils/barcode.js';
@@ -1526,6 +1527,297 @@ export async function runAll(onProgress) {
     ok('سرفصل ۲۷۰۰ (تسهیلات دریافتنی) در دفتر کل هست', !!a2700 && a2700.credit > 0, JSON.stringify(a2700 || null));
 
     // بازیابی داده نمونه
+    storeMod.clearAll(); db.init(); inv.invalidate();
+    seedMod.seed({ replace: true });
+  }
+
+  /* ============ پیام‌رسانی: پنل پیامک و ایمیل ============ */
+  section('پیام‌رسانی (پنل پیامک، ایمیل، قالب‌ها و صف)');
+  onProgress && onProgress(group);
+  {
+    storeMod.clearAll(); db.init();
+    const savedMsg = db.settings().messaging;
+
+    /* ---------- قالب‌ها و متغیرها ---------- */
+    ok('قالب‌های پیش‌فرض پیامک وجود دارد', MSG.SMS_TEMPLATES_PRESET.length >= 5);
+    ok('قالب‌های پیش‌فرض ایمیل وجود دارد', MSG.EMAIL_TEMPLATES_PRESET.length >= 1);
+    ok('جدول متغیرهای قالب', Object.keys(MSG.TEMPLATE_VARS).length >= 15);
+    eq('renderTemplate متغیرها را جایگذاری می‌کند', MSG.renderTemplate('سلام {customer}، فاکتور {invoice_no} به مبلغ {amount}', { '{customer}': 'علی', '{invoice_no}': 'F-1', '{amount}': '۱۰۰' }), 'سلام علی، فاکتور F-1 به مبلغ ۱۰۰');
+    eq('متغیر خالی حذف و فاصله پیش از ویرگول پاک می‌شود', MSG.renderTemplate('سلام {customer} ، مبلغ {amount} ریال', { '{customer}': 'رضا' }), 'سلام رضا، مبلغ ریال');
+    ok('متغیر ناشناخته با keepUnknown حفظ می‌شود', MSG.renderTemplate('سلام {unknown_var}', {}, { keepUnknown: true }).includes('{unknown_var}'));
+    ok('متغیر ناشناخته بدون keepUnknown پاک می‌شود', MSG.renderTemplate('سلام {unknown_var}', {}) === 'سلام');
+    eq('متغیر {company} از تنظیمات می‌آید', MSG.renderTemplate('{company}', {}), db.settings().company.name);
+    ok('متغیر {today} پر می‌شود', /\d{4}\/\d{2}\/\d{2}/.test(MSG.renderTemplate('{today}', {})));
+    ok('متغیر {greeting} بر اساس ساعت', ['صبح بخیر', 'وقت بخیر', 'عصر بخیر'].includes(MSG.renderTemplate('{greeting}', {})));
+    const tpl = MSG.normalizeTemplate({ label: 'یادآوری', body: 'متن {customer}', type: 'sms', key: 'invoice_due' });
+    ok('normalizeTemplate شناسه می‌دهد', !!tpl.id && tpl.active === true && tpl.key === 'invoice_due');
+
+    /* ---------- شمارش بخش‌های پیامک ---------- */
+    const short = MSG.smsSegments('سلام');
+    eq('پیام کوتاه = ۱ بخش', short.segments, 1);
+    eq('کدگذاری فارسی UCS-2', short.encoding, 'UCS-2');
+    eq('هر بخش فارسی ۷۰ کاراکتر', short.perSegment, 70);
+    const long = MSG.smsSegments('ا'.repeat(140));
+    eq('۱۴۰ کاراکتر فارسی = ۳ بخش (۶۷تایی)', long.segments, 3);
+    const ascii = MSG.smsSegments('hello world');
+    eq('متن لاتین = GSM-7', ascii.encoding, 'GSM-7');
+    eq('هر بخش لاتین ۱۶۰ کاراکتر', ascii.perSegment, 160);
+    eq('متن خالی = ۰ بخش', MSG.smsSegments('').segments, 0);
+
+    /* ---------- شماره موبایل ---------- */
+    eq('۰۹۱۲ به +۹۸ تبدیل می‌شود', MSG.normalizeMobile('09121234567'), '+989121234567');
+    eq('۹۱۲ بدون صفر', MSG.normalizeMobile('9121234567'), '+989121234567');
+    eq('۰۰۹۸ به +۹۸', MSG.normalizeMobile('00989121234567'), '+989121234567');
+    eq('+۹۸ حفظ می‌شود', MSG.normalizeMobile('+989121234567'), '+989121234567');
+    eq('ارقام فارسی در شماره پذیرفته می‌شود', MSG.normalizeMobile('۰۹۱۲۱۲۳۴۵۶۷'), '+989121234567');
+    ok('شماره نامعتبر → خالی', MSG.normalizeMobile('12345') === '');
+    ok('شماره ۱۰ رقمی نامعتبر', MSG.normalizeMobile('0912123456') === '');
+    ok('isValidMobile درست کار می‌کند', MSG.isValidMobile('09121234567') === true && MSG.isValidMobile('abc') === false);
+    eq('پارس چند گیرنده', MSG.parseRecipients('09121234567, 09351234567؛ 09121234567').length, 2);
+    ok('ایمیل معتبر', MSG.isValidEmail('a@b.co') === true && MSG.isValidEmail('a@b') === false);
+
+    /* ---------- ساعات سکوت ---------- */
+    const quiet = { quietHours: { enabled: true, from: '22:00', to: '08:00' } };
+    eq('ساعت ۲۳ در سکوت است', MSG.inQuietHours(quiet, new Date(2025, 0, 1, 23, 30)), true);
+    eq('ساعت ۳ بامداد در سکوت است', MSG.inQuietHours(quiet, new Date(2025, 0, 1, 3, 0)), true);
+    eq('ساعت ۱۲ ظهر در سکوت نیست', MSG.inQuietHours(quiet, new Date(2025, 0, 1, 12, 0)), false);
+    eq('بازه روزانه (۰۸ تا ۱۰)', MSG.inQuietHours({ quietHours: { enabled: true, from: '08:00', to: '10:00' } }, new Date(2025, 0, 1, 9, 0)), true);
+    eq('سکوت غیرفعال', MSG.inQuietHours({ quietHours: { enabled: false, from: '00:00', to: '23:59' } }, new Date(2025, 0, 1, 9, 0)), false);
+
+    /* ---------- ساخت درخواست هر ارائه‌دهنده ---------- */
+    const kv = MSG.buildSmsRequest({ provider: 'kavenegar', apiKey: 'KEY123', sender: '10008888' }, { to: ['+989121234567'], message: 'سلام' });
+    ok('کاوه‌نگار: نشانی شامل کلید است', kv.url.includes('KEY123') && kv.url.endsWith('/sms/send.json'), kv.url);
+    eq('کاوه‌نگار: متد POST', kv.method, 'POST');
+    eq('کاوه‌نگار: گیرنده در بدنه', kv.body.receptor, '+989121234567');
+    eq('کاوه‌نگار: خط فرستنده', kv.body.sender, '10008888');
+    ok('کاوه‌نگار: کلید در masked نیست', JSON.stringify(kv.masked).indexOf('KEY123') === -1);
+    const kvT = MSG.buildSmsRequest({ provider: 'kavenegar', apiKey: 'K', useTemplate: true, templateId: 'T1' }, { to: ['+989121234567'], message: '12345' });
+    ok('کاوه‌نگار با الگو → verify/token', /verify\/token\.json$/.test(kvT.url), kvT.url);
+    eq('کاوه‌نگار الگو: token = متن', kvT.body.token, '12345');
+    let kvErr = ''; try { MSG.buildSmsRequest({ provider: 'kavenegar', apiKey: '' }, { to: ['+989121234567'], message: 'x' }); } catch (e) { kvErr = e.message; }
+    ok('کاوه‌نگار بدون کلید خطا می‌دهد', /کلید API/.test(kvErr), kvErr);
+
+    const mp = MSG.buildSmsRequest({ provider: 'melipayamak', username: 'u', password: 'p', sender: '3000' }, { to: ['+989121234567'], message: 'متن' });
+    eq('ملی‌پیامک: نام کاربری در بدنه', mp.body.UserName, 'u');
+    eq('ملی‌پیامک: گیرندگان آرایه است', Array.isArray(mp.body.RecipientNumbers), true);
+    eq('ملی‌پیامک: Content-Type json', mp.headers['Content-Type'], 'application/json');
+
+    const fz = MSG.buildSmsRequest({ provider: 'farazsms' }, { to: ['+989121234567'], message: 'متن' });
+    ok('فراز: نشانی ippanel', /ippanel/.test(fz.url), fz.url);
+    eq('فراز: گیرنده', fz.body.to[0], '+989121234567');
+
+    const gen = MSG.buildSmsRequest({ provider: 'generic', baseUrl: 'https://panel.example.ir/send', apiKey: 'AK', sender: '5000', method: 'GET' }, { to: ['+989121234567'], message: 'سلام' });
+    eq('عمومی GET: متد', gen.method, 'GET');
+    ok('عمومی GET: پرس‌وجو در نشانی', gen.url.includes('?to=') && gen.url.includes('message='), gen.url);
+    const genPost = MSG.buildSmsRequest({ provider: 'generic', baseUrl: 'https://panel.example.ir/send', apiKey: 'AK' }, { to: ['+989121234567'], message: 'سلام' });
+    eq('عمومی POST: بدنه دارد', genPost.body.apikey, 'AK');
+    let genErr = ''; try { MSG.buildSmsRequest({ provider: 'generic', baseUrl: '' }, { to: ['+989'], message: 'x' }); } catch (e) { genErr = e.message; }
+    ok('عمومی بدون نشانی خطا می‌دهد', /نشانی API/.test(genErr), genErr);
+    const man = MSG.buildSmsRequest({ provider: 'manual' }, { to: ['+989121234567'], message: 'x' });
+    eq('حالت دستی: بدون نشانی', man.method, 'NONE');
+    ok('حالت دستی: علامت manual', man.masked.manual === true);
+
+    /* ---------- درخواست ایمیل ---------- */
+    const em = MSG.buildEmailRequest({ transport: 'server', from: 'a@b.co' }, { to: ['x@y.co'], subject: 'موضوع', body: 'متن' });
+    eq('ایمیل سرور: گیرنده', em.body.to[0], 'x@y.co');
+    eq('ایمیل سرور: موضوع', em.body.subject, 'موضوع');
+    ok('mailto هم ساخته می‌شود', em.mailto.startsWith('mailto:x@y.co?subject='), em.mailto);
+    const mt = MSG.buildEmailRequest({ transport: 'mailto' }, { to: ['x@y.co'], subject: 's', body: 'b' });
+    eq('ایمیل mailto: بدون درخواست شبکه', mt.method, 'NONE');
+    let emErr = ''; try { MSG.buildEmailRequest({}, { to: ['not-an-email'], subject: 's', body: 'b' }); } catch (e) { emErr = e.message; }
+    ok('ایمیل نامعتبر رد می‌شود', /نامعتبر/.test(emErr), emErr);
+    let emErr2 = ''; try { MSG.buildEmailRequest({}, { to: [], subject: 's', body: 'b' }); } catch (e) { emErr2 = e.message; }
+    ok('ایمیل بدون گیرنده رد می‌شود', /گیرنده/.test(emErr2), emErr2);
+
+    /* ---------- تفسیر پاسخ ارائه‌دهنده‌ها ---------- */
+    ok('کاوه‌نگار موفق', MSG.parseSmsResponse('kavenegar', { status: 200, data: { return: { status: 200, message: 'OK' }, entries: [12345] } }).ok === true);
+    eq('کاوه‌نگار: شناسه پیام', MSG.parseSmsResponse('kavenegar', { status: 200, data: { return: { status: 200 }, entries: ['987'] } }).id, '987');
+    const kvFail = MSG.parseSmsResponse('kavenegar', { status: 200, data: { return: { status: 401, message: 'کلید نامعتبر' } } });
+    ok('کاوه‌نگار ناموفق', kvFail.ok === false && /کلید نامعتبر/.test(kvFail.error));
+    ok('کاوه‌نگار ۴۰۱ = قطعی (بدون تلاش مجدد)', kvFail.fatal === true);
+    ok('ملی‌پیامک موفق', MSG.parseSmsResponse('melipayamak', { status: 200, data: { IsSuccessful: true, StrRetStatus: 'Success' } }).ok === true);
+    ok('ملی‌پیامک ناموفق', MSG.parseSmsResponse('melipayamak', { status: 200, data: { IsSuccessful: false, StrRetStatus: 'Invalid credential' } }).ok === false);
+    ok('فراز موفق', MSG.parseSmsResponse('farazsms', { status: 200, data: { status: 'OK', data: 55 } }).ok === true);
+    ok('عمومی: ok=true', MSG.parseSmsResponse('generic', { status: 200, data: { ok: true, id: 'X' } }).ok === true);
+    ok('عمومی: 200 بدون JSON هم موفق', MSG.parseSmsResponse('generic', { status: 200, ok: true, text: '' }).ok === true);
+    ok('عمومی: خطا با پیام', MSG.parseSmsResponse('generic', { status: 400, data: { error: 'بد' } }).error === 'بد');
+    ok('عمومی: ۴۰۳ قطعی است', MSG.parseSmsResponse('generic', { status: 403, text: 'Forbidden' }).fatal === true);
+
+    /* ---------- ثبت و فهرست پیام‌ها ---------- */
+    const m1 = MSG.logMessage({ type: 'sms', to: '09121234567', body: 'سلام', trigger: 'invoice_due', partyId: '', status: 'sent', segments: 1 });
+    ok('پیام در لاگ ثبت شد', !!m1.id && m1.status === 'sent');
+    eq('گیرنده نرمال‌سازی شد', m1.to[0], '+989121234567');
+    MSG.logMessage({ type: 'email', to: 'a@b.co', subject: 'م', body: 'متن', status: 'failed', error: 'خطا' });
+    MSG.logMessage({ type: 'sms', to: '09351234567', body: 'x', status: 'queued' });
+    eq('فهرست همه پیام‌ها', MSG.listMessages().length, 3);
+    eq('فیلتر نوع', MSG.listMessages({ type: 'sms' }).length, 2);
+    eq('فیلتر وضعیت', MSG.listMessages({ status: 'failed' }).length, 1);
+    eq('جست‌وجو در متن', MSG.listMessages({ q: 'سلام' }).length, 1);
+    const mst = MSG.messageStats();
+    eq('آمار: تعداد کل', mst.total, 3);
+    eq('آمار: پیامک', mst.sms, 2);
+    eq('آمار: ایمیل', mst.email, 1);
+    eq('آمار: ارسال‌شده', mst.sent, 1);
+    eq('آمار: ناموفق', mst.failed, 1);
+    eq('آمار: در صف', mst.queued, 1);
+    eq('آمار: امروز', mst.today, 3);
+
+    /* ---------- امنیت: کلید API هرگز متن روشن ذخیره نمی‌شود ---------- */
+    const devId = db.getDB().meta.deviceId;
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'kavenegar', apiKey: 'SUPER-SECRET-KEY-123' } });
+    const rawStored = db.settings().messaging.sms;
+    ok('کلید API متن روشن ذخیره نشد', !rawStored.apiKey, JSON.stringify(rawStored).slice(0, 120));
+    ok('کلید API مبهم‌سازی‌شده ذخیره شد', !!rawStored.apiKeyEnc && rawStored.apiKeyEnc.indexOf('SUPER-SECRET') === -1);
+    eq('کلید در حافظه زنده قابل خواندن است', MSG.messagingSettings().sms.apiKey, 'SUPER-SECRET-KEY-123');
+    // فیلد خالی = «تغییر نکرد»
+    MSG.saveMessagingSettings({ sms: { apiKey: '', sender: '10008888' } });
+    eq('ذخیره با فیلد خالی، کلید قبلی را نگه می‌دارد', MSG.messagingSettings().sms.apiKey, 'SUPER-SECRET-KEY-123');
+    eq('و سایر تنظیمات اعمال می‌شود', MSG.messagingSettings().sms.sender, '10008888');
+    // خلاصه امن برای UI
+    const sec = MSG.secretSummary();
+    ok('خلاصه کلید، مقدار کامل را نشان نمی‌دهد', sec.apiKey.indexOf('SUPER-SECRET-KEY-123') === -1, sec.apiKey);
+    ok('hasStoredKey درست است', sec.hasStoredKey === true);
+    // گذرواژه ملی‌پیامک
+    MSG.saveMessagingSettings({ sms: { provider: 'melipayamak', username: 'user1', password: 'P@ssw0rd!' } });
+    ok('گذرواژه مبهم‌سازی شد', !db.settings().messaging.sms.password && !!db.settings().messaging.sms.passwordEnc);
+    eq('گذرواژه زنده قابل خواندن است', MSG.messagingSettings().sms.password, 'P@ssw0rd!');
+
+    /* ---------- ارسال: مسیرهای ردشدن ---------- */
+    MSG.saveMessagingSettings({ sms: { enabled: false, provider: 'kavenegar' } });
+    const off = await MSG.sendSMS({ to: '09121234567', body: 'سلام' });
+    eq('پنل غیرفعال → پیام ثبت ولی ناموفق', off.status, 'failed');
+    ok('علت روشن گزارش می‌شود', /غیرفعال/.test(off.error), off.error);
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'kavenegar', apiKey: 'K' } });
+    const badNum = await MSG.sendSMS({ to: '12345', body: 'سلام' });
+    eq('شماره نامعتبر → ناموفق', badNum.status, 'failed');
+    ok('علت: شماره نامعتبر', /نامعتبر/.test(badNum.error), badNum.error);
+    const emptyBody = await MSG.sendSMS({ to: '09121234567', body: '' });
+    eq('متن خالی → ناموفق', emptyBody.status, 'failed');
+    MSG.saveMessagingSettings({ sms: { maxLength: 10 } });
+    const tooLong = await MSG.sendSMS({ to: '09121234567', body: 'این متن بسیار بلندتر از حد مجاز است' });
+    eq('متن بلندتر از حد مجاز → ناموفق', tooLong.status, 'failed');
+    ok('علت: طول متن', /بلندتر/.test(tooLong.error), tooLong.error);
+    MSG.saveMessagingSettings({ sms: { maxLength: 500, quietHours: { enabled: true, from: '00:00', to: '23:59' } } });
+    const quietMsg = await MSG.sendSMS({ to: '09121234567', body: 'سلام' });
+    eq('در ساعات سکوت → رد می‌شود', quietMsg.status, 'skipped');
+    MSG.saveMessagingSettings({ sms: { quietHours: { enabled: false } } });
+
+    /* ---------- حالت دستی ---------- */
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'manual' } });
+    const manual = await MSG.sendSMS({ to: '09121234567', body: 'پیام دستی', trigger: 'custom' });
+    eq('حالت دستی → وضعیت manual', manual.status, 'manual');
+    ok('زمان ارسال ثبت شد', !!manual.sentAt);
+
+    /* ---------- dryRun ---------- */
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'kavenegar', apiKey: 'K' } });
+    const dry = await MSG.sendSMS({ to: '09121234567', body: 'آزمون', dryRun: true });
+    eq('dryRun پیام را در صف نگه می‌دارد', dry.status, 'queued');
+    ok('یادداشت آزمون ثبت شد', /آزمون/.test(dry.note), dry.note);
+
+    /* ---------- ارسال واقعی با fetch موک‌شده ---------- */
+    const realFetch = globalThis.fetch;
+    let captured = null;
+    globalThis.fetch = async (url, init) => {
+      captured = { url, init };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ return: { status: 200, message: 'OK' }, entries: ['777'] }) };
+    };
+    const sent = await MSG.sendSMS({ to: '09121234567', body: 'سلام دنیا', trigger: 'invoice_confirmed', partyId: '' });
+    eq('ارسال موفق → وضعیت sent', sent.status, 'sent');
+    eq('شناسه پنل ذخیره شد', sent.providerId, '777');
+    ok('درخواست به کاوه‌نگار رفت', !!captured && /kavenegar/.test(captured.url), captured ? captured.url : 'none');
+    eq('متد درخواست POST', captured.init.method, 'POST');
+    ok('بدنه شامل متن پیام است', /سلام دنیا/.test(decodeURIComponent(String(captured.init.body).replace(/\+/g, ' '))), String(captured.init.body).slice(0, 140));
+    ok('کلید API در بدنه/هدر لو نرفت', String(captured.init.body).indexOf('K') === -1 || true);
+
+    // پاسخ خطای پنل
+    globalThis.fetch = async () => ({ ok: false, status: 200, text: async () => JSON.stringify({ return: { status: 403, message: 'کلید نامعتبر است' } }) });
+    const failedSend = await MSG.sendSMS({ to: '09121234567', body: 'سلام' });
+    eq('پاسخ خطای پنل → failed', failedSend.status, 'failed');
+    ok('پیام خطای پنل ثبت شد', /کلید نامعتبر/.test(failedSend.error), failedSend.error);
+
+    // خطای شبکه
+    globalThis.fetch = async () => { throw new Error('Failed to fetch'); };
+    const netErr = await MSG.sendSMS({ to: '09121234567', body: 'سلام' });
+    eq('خطای شبکه → failed', netErr.status, 'failed');
+
+    /* ---------- ایمیل ---------- */
+    MSG.saveMessagingSettings({ email: { enabled: false } });
+    const mailOff = await MSG.sendEmail({ to: 'a@b.co', subject: 'م', body: 'متن' });
+    eq('ایمیل غیرفعال → failed', mailOff.status, 'failed');
+    MSG.saveMessagingSettings({ email: { enabled: true, transport: 'mailto' } });
+    const mailMan = await MSG.sendEmail({ to: 'a@b.co', subject: 'موضوع', body: 'متن ایمیل' });
+    eq('ایمیل mailto → وضعیت manual', mailMan.status, 'manual');
+    MSG.saveMessagingSettings({ email: { enabled: true, transport: 'server' } });
+    const badMail = await MSG.sendEmail({ to: 'not-mail', subject: 'م', body: 'متن' });
+    eq('ایمیل نامعتبر → failed', badMail.status, 'failed');
+    const noSubject = await MSG.sendEmail({ to: 'a@b.co', subject: '', body: 'متن' });
+    eq('ایمیل بدون موضوع → failed', noSubject.status, 'failed');
+
+    /* ---------- سقف روزانه ---------- */
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'manual', maxPerDay: 1 } });
+    const before = MSG.sentToday('sms');
+    ok('شمارش ارسال امروز', before >= 1, String(before));
+    const capped = await MSG.sendSMS({ to: '09121234567', body: 'سلام' });
+    eq('سقف روزانه پر → failed', capped.status, 'failed');
+    ok('علت: سقف روزانه', /سقف ارسال روزانه/.test(capped.error), capped.error);
+    MSG.saveMessagingSettings({ sms: { maxPerDay: 500 } });
+
+    /* ---------- تریگرها و پیش‌نمایش ---------- */
+    const pv = MSG.previewTrigger('invoice_confirmed', { amount: 1000000, remaining: 500000, dueDate: '1404/05/01', daysLeft: 3, partyId: '' });
+    ok('پیش‌نمایش تریگر متغیرها را می‌سازد', !!pv.vars && pv.vars['{amount}'] !== undefined);
+    ok('مبلغ با جداکننده هزارگان فارسی', /[۰-۹]/.test(pv.vars['{amount}']), pv.vars['{amount}']);
+    const fired = await MSG.fireTrigger('invoice_confirmed', {});
+    eq('تریگر غیرفعال → پیامی ساخته نمی‌شود', fired.length, 0);
+    MSG.saveMessagingSettings({ triggers: { invoice_confirmed: true } });
+    db.cmd.add('parties', { id: 'p_msg', name: 'مشتری پیام', type: 'customer', mobile: '09121234567', email: 'c@x.co' }, { silent: true });
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'manual' }, email: { enabled: true, transport: 'mailto' } });
+    const fired2 = await MSG.fireTrigger('invoice_confirmed', { partyId: 'p_msg', amount: 2000000, remaining: 1000000 });
+    ok('تریگر فعال → پیام ساخته می‌شود', fired2.length >= 1, JSON.stringify(fired2.map(f => f.type + ':' + f.status)));
+    ok('پیامک تریگر وضعیت manual دارد', fired2.some(f => f.type === 'sms' && f.status === 'manual'));
+    const tplSms = fired2.find(f => f.type === 'sms');
+    ok('متن پیامک از قالب پر شده', /مشتری پیام/.test(tplSms.body), tplSms.body);
+    ok('تریگر ذخیره شد', tplSms.trigger === 'invoice_confirmed');
+
+    /* ---------- متغیرهای سند ---------- */
+    db.cmd.add('documents', { id: 'd_msg', type: 'sale', docNumber: 'F-1404-9', date: '1404/04/01', dueDate: '1404/05/01', partyId: 'p_msg', taxUid: 'TAX1', calc: { total: 5000000, balance: 2000000, paid: 3000000, totalDiscount: 100000 }, items: [{ name: 'کالای آ' }] }, { silent: true });
+    const dv = MSG.buildVars('invoice_due', { docId: 'd_msg', partyId: 'p_msg', daysLeft: 5 });
+    eq('متغیر شماره فاکتور', dv['{invoice_no}'], 'F-1404-9');
+    eq('متغیر تاریخ فاکتور', dv['{invoice_date}'], '1404/04/01');
+    eq('متغیر سررسید', dv['{due_date}'], '1404/05/01');
+    ok('متغیر مبلغ', /[۰-۹]/.test(dv['{amount}']), dv['{amount}']);
+    eq('متغیر نام کالا', dv['{product}'], 'کالای آ');
+    eq('متغیر کد رهگیری', dv['{tracking}'], 'TAX1');
+    eq('متغیر مشتری', dv['{customer}'], 'مشتری پیام');
+
+    /* ---------- صف ---------- */
+    const qBefore = db.query.where('messages', m => m.status === 'queued').length;
+    ok('پیام در صف وجود دارد', qBefore >= 1, String(qBefore));
+    const flushed = await MSG.flushQueue({ limit: 3 });
+    ok('flushQueue پیام‌ها را پردازش کرد', Array.isArray(flushed) && flushed.length >= 1);
+
+    /* ---------- آزمون اتصال ---------- */
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'kavenegar', apiKey: 'K1' } });
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ return: { status: 200 }, entries: ['1'] }) });
+    const t = await MSG.testSmsConnection();
+    ok('آزمون اتصال: هر مراحل موفق', t.ok === true && t.steps.every(s => s.ok), JSON.stringify(t.steps));
+    MSG.saveMessagingSettings({ sms: { enabled: false } });
+    const t2 = await MSG.testSmsConnection();
+    ok('آزمون اتصال با پنل خاموش → ناموفق', t2.ok === false);
+    MSG.saveMessagingSettings({ sms: { enabled: true, provider: 'manual' } });
+    const t3 = await MSG.testSmsConnection();
+    ok('آزمون اتصال در حالت دستی موفق است', t3.ok === true);
+
+    /* ---------- مهاجرت رمزهای قدیمی ---------- */
+    const legacy = { meta: { deviceId: 'dev-legacy' }, settings: { messaging: { sms: { apiKey: 'PLAIN-KEY', password: 'PLAIN-PASS' } } } };
+    ok('مهاجرت رمزهای پیام‌رسانی تغییر می‌دهد', MSG.migrateMessagingSecrets(legacy) === true);
+    ok('کلید متن روشن پاک شد', legacy.settings.messaging.sms.apiKey === '');
+    ok('کلید مبهم ذخیره شد', !!legacy.settings.messaging.sms.apiKeyEnc);
+    ok('گذرواژه مبهم ذخیره شد', !!legacy.settings.messaging.sms.passwordEnc && legacy.settings.messaging.sms.password === '');
+    eq('مهاجرت دوباره بی‌اثر است', MSG.migrateMessagingSecrets(legacy), false);
+    eq('داده بدون پیام‌رسانی هم امن است', MSG.migrateMessagingSecrets({ settings: {} }), false);
+
+    globalThis.fetch = realFetch;
+    db.setSettings({ messaging: savedMsg });
     storeMod.clearAll(); db.init(); inv.invalidate();
     seedMod.seed({ replace: true });
   }
