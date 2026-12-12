@@ -1,0 +1,35 @@
+{
+  "name": "faktoryar",
+  "version": "1.4.0",
+  "description": "سامانه حسابداری فارسی خرید، فروش، تولید و انبار — کاملاً آفلاین، بدون سرور",
+  "type": "module",
+  "main": "index.html",
+  "scripts": {
+    "serve": "python3 tools/serve.py",
+    "test": "bash tests/run-all.sh",
+    "test:core": "node tests/run-tests.mjs",
+    "test:smoke": "node tests/smoke.mjs",
+    "test:syntax": "bash tests/syntax.sh",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "keywords": [
+    "persian", "farsi", "rtl", "accounting", "erp", "inventory",
+    "jalali", "javascript", "vanilla-js", "offline-first", "pwa"
+  ],
+  "author": "Derogaramin <198945388+Derogaramin@users.noreply.github.com>",
+  "license": "MIT",
+  "homepage": "https://github.com/Derogaramin/faktoryar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Derogaramin/faktoryar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Derogaramin/faktoryar/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

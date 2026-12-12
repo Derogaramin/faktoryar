@@ -197,10 +197,12 @@ function pnlPeriod(from, to) {
   const netSales = round(grossSales - salesReturns);
 
   // بهای کالای فروش‌رفته از گردش انبار
+  // نکته: برای هماهنگی با دفتر کل، ابتدا تفاضل را محاسبه و سپس گرد می‌کنیم
+  // (گردکردن میانی باعث اختلاف ریالی با دفتر کل می‌شود)
   const saleMoves = movs(from, to, ['sale']);
   const saleRetMoves = movs(from, to, ['sale_return']);
-  const cogsFromSales = round(saleMoves.reduce((a, m) => a + Math.abs(toNumber(m.qty)) * toNumber(m.unitCost), 0));
-  const cogsReturnOffset = round(saleRetMoves.reduce((a, m) => a + Math.abs(toNumber(m.qty)) * toNumber(m.unitCost), 0));
+  const cogsFromSales = saleMoves.reduce((a, m) => a + Math.abs(toNumber(m.qty)) * toNumber(m.unitCost), 0);
+  const cogsReturnOffset = saleRetMoves.reduce((a, m) => a + Math.abs(toNumber(m.qty)) * toNumber(m.unitCost), 0);
   const cogs = round(cogsFromSales - cogsReturnOffset);
 
   // تولید دوره (بهای تولید به موجودی کالای ساخته‌شده منتقل و هنگام فروش در COGS شناسایی می‌شود)

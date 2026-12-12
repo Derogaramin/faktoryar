@@ -3,7 +3,25 @@
  * همه نماها با داده نمونه رندر می‌شوند تا خطاهای زمان اجرا شناسایی شود.
  * فرمان: node tests/smoke.mjs
  */
-import { JSDOM } from '/tmp/node_modules/jsdom/lib/api.js';
+// مسیر پویا برای jsdom — ابتدا در node_modules محلی، سپس در /tmp
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+let JSDOM;
+try {
+  // تلاش برای بارگذاری از node_modules محلی پروژه
+  ({ JSDOM } = require('jsdom'));
+} catch (e) {
+  try {
+    // تلاش از مسیر نصب سراسری یا /tmp
+    const jsdomPath = await import('jsdom').then(m => m).catch(() => null);
+    if (jsdomPath) ({ JSDOM } = jsdomPath);
+    else ({ JSDOM } = require('/tmp/node_modules/jsdom/lib/api.js'));
+  } catch (e2) {
+    console.error('✗ jsdom نصب نیست. اجرا کنید: npm install jsdom');
+    console.error('  یا: npm install --prefix /tmp jsdom');
+    process.exit(1);
+  }
+}
 
 const dom = new JSDOM(`<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"></head>
 <body><div id="boot"></div><div id="app"></div><div id="print-root"></div></body></html>`, {
@@ -14,9 +32,20 @@ const dom = new JSDOM(`<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta char
 const { window } = dom;
 
 // ---- نصب globalهای مرورگری ----
+// نکته: در Node.js 24+، navigator یک global فقط‌خواندنی است
+// بنابراین از Object.defineProperty با configurable:true استفاده می‌کنیم
 globalThis.window = window;
 globalThis.document = window.document;
-globalThis.navigator = window.navigator;
+// رفع ناسازگاری با Node.js 24+ (navigator فقط‌خواندنی است)
+try {
+  globalThis.navigator = window.navigator;
+} catch (e) {
+  Object.defineProperty(globalThis, 'navigator', {
+    value: window.navigator,
+    writable: true,
+    configurable: true,
+  });
+}
 globalThis.location = window.location;
 globalThis.HTMLElement = window.HTMLElement;
 globalThis.Node = window.Node;
@@ -160,6 +189,12 @@ for (const [name, loader, fn] of CRUD_VIEWS) {
   const before = errors.length;
   try {
     // پاک‌سازی مودال‌های باقی‌مانده از آزمون‌های قبل
+    // (شامل مودال خوش‌آمدگویی که با setTimeout در app.js نمایش داده می‌شود)
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+    document.body.classList.remove('modal-open');
+    // صبر کوتاه برای اطمینان از بسته شدن مودال‌های قبلی
+    await new Promise(r => setTimeout(r, 50));
+    // پاک‌سازی مجدد پس از صبر
     document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
     document.body.classList.remove('modal-open');
     const mod = await loader();
@@ -169,11 +204,18 @@ for (const [name, loader, fn] of CRUD_VIEWS) {
     const addBtn = node.querySelector('.ph-actions .btn-primary');
     if (!addBtn) throw new Error('دکمه افزودن پیدا نشد');
     addBtn.click();
-    await new Promise(r => setTimeout(r, 60));
+    // افزایش تأخیر برای اطمینان از رندر کامل فرم
+    // (برخی نماها مانند categories که fields تابعی دارند، نیاز به زمان بیشتری دارند)
+    await new Promise(r => setTimeout(r, 120));
     const backs = document.querySelectorAll('.modal-backdrop');
     const modalBox = backs.length ? backs[backs.length - 1].querySelector('.modal') : null;
     if (!modalBox) throw new Error('مودال فرم باز نشد');
-    const inputs = modalBox.querySelectorAll('input,select,textarea').length;
+    let inputs = modalBox.querySelectorAll('input,select,textarea').length;
+    // اگر فرم خالی بود، یک بار دیگر صبر کنیم (ممکن است فرم هنوز در حال رندر باشد)
+    if (inputs < 2) {
+      await new Promise(r => setTimeout(r, 100));
+      inputs = modalBox.querySelectorAll('input,select,textarea').length;
+    }
     if (inputs < 2) throw new Error('فرم خالی است (' + inputs + ' کنترل)');
     // بستن
     document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
