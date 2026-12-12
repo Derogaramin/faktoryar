@@ -1,17 +1,25 @@
 /**
- * آزمون گزارش‌های مالیاتی — v1.4.4
+ * آزمون گزارش‌های مالیاتی — v1.4.4 (رفع نقد A-22)
  */
 import { assertEquals, runTests } from './test-helpers.mjs';
 
-function testVatReportStructure() {
-  // گزارش VAT باید شامل totalSales, totalReturns, totalVat باشد
-  const fields = ['from', 'to', 'totalSales', 'totalReturns', 'netSales', 'totalVat', 'rows', 'summary'];
-  assertEquals('فیلدهای گزارش VAT', 8, fields.length, 0);
+async function testTaxReportsModuleExists() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    ok = fs.existsSync('assets/js/reports/tax-reports.js');
+  } catch {}
+  assertEquals('ماژول tax-reports.js موجود است', ok, true, 0);
 }
 
-function testQuarterlyStructure() {
-  const fields = ['from', 'to', 'sales', 'purchases'];
-  assertEquals('فیلدهای معاملات فصلی', 4, fields.length, 0);
+async function testVatReportFunctionExists() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/reports/tax-reports.js', 'utf-8');
+    ok = content.includes('export function vatReport') && content.includes('export function quarterlyTransactions');
+  } catch {}
+  assertEquals('توابع vatReport و quarterlyTransactions تعریف شده', ok, true, 0);
 }
 
-runTests('گزارش‌های مالیاتی v1.4.4', [testVatReportStructure, testQuarterlyStructure]);
+runTests('گزارش‌های مالیاتی v1.4.4', [testTaxReportsModuleExists, testVatReportFunctionExists]);

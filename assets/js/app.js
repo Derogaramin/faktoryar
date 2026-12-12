@@ -15,6 +15,8 @@ import { startAutoSync, syncState } from './services/server.js';
 import { ensureSeed, hasAnyData } from './data/seed.js';
 import { initAuth, canRoute, currentUser, showUserMenu } from './ui/auth.js';
 import { initHardware } from './services/hardwareBus.js';
+import { initMobileMenu } from './ui/mobile-menu.js';
+import { showNotification } from './ui/notifications.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -148,6 +150,9 @@ async function boot() {
 
   initTheme();
   applySettingsToUI();
+
+  // رفع نقد A-32: راه‌اندازی منوی موبایل و اعلان‌ها
+  initMobileMenu();
 
   // گارد دسترسی: اگر کاربر جاری اجازه مسیر را نداشته باشد، رندر انجام نمی‌شود
   setBeforeEach((route) => {

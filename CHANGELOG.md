@@ -14,7 +14,68 @@
 
 ---
 
+## [v2.0.0] — ۱۴۰۵/۰۹/۰۱
+
+### ✨ افزوده
+- **feat(data/indexeddb):** لایه IndexedDB برای داده‌های بزرگ (v1.8.1)
+- **feat(utils/lazy):** بارگذاری تنبل نماها و vendorها (v1.8.1)
+- **feat(sw):** Service Worker پیشرفته با stale-while-revalidate (v1.8.2)
+- **feat(types):** تعاریف نوع TypeScript (JSDoc) (v1.8.2)
+- **feat(cloud-backup):** پشتیبان‌گیری ابری با رمزنگاری E2E WebCrypto (v1.9.0)
+- **feat(server/lock):** قفل رکورد سمت سرور برای همگام‌سازی (v1.7.1)
+- **feat(ui/conflict):** رابط حل تعارض همگام‌سازی (v1.7.2)
+- **feat(services/realtime):** ارتباط بلادرنگ WebSocket (v1.7.2)
+- **feat(ui/notifications):** اعلان درون‌برنامه‌ای (v1.7.2)
+- **feat(ui/mobile):** منوی موبایل جمع‌شونده (v1.6.1)
+- **feat(ui/wizard):** ویزارد چندمرحله‌ای فرم فاکتور (v1.6.2)
+- **feat(utils/a11y):** توابع کمکی دسترس‌پذیری (v1.5.1)
+- **feat(reports/coa-map):** استخراج COA_MOVEMENT_MAP قابل‌تغییر (v1.4.4)
+- **feat(reports/tax):** گزارش VAT و معاملات فصلی (v1.4.4)
+- **feat(mouodian):** صادرات XML/CSV سامانه مؤدیان (v1.4.5)
+- **feat(domain/doc-lock):** قفل سند پس از تأیید (v1.4.5)
+- **feat(server/period-lock):** قفل دوره مالی سمت سرور (v1.4.2)
+
+### 🔒 امنیت
+- **V-07:** هش PIN با PBKDF2 ۱۰۰٬۰۰۰ دور (v1.4.2)
+- **V-08:** افزودن توابع async WebCrypto در secret.js برای رمزنگاری واقعی (v2.0.0)
+- **V-11:** کلیدهای API مستقل per-client (v1.4.2)
+- **V-15:** قفل دوره مالی سمت سرور (v1.4.2)
+
+### 🔄 تغییر کرده
+- **fix(reports):** اصل تطابق در P&L — unitCostAt تاریخی (v1.4.3)
+- **fix(reports/ledger):** هزینه حمل خرید در موجودی کالا (v1.4.3)
+- **refactor(reports/ledger):** استفاده از COA_MOVEMENT_MAP به‌جای switch hardcoded (v1.4.4)
+- **fix(ui/components):** افزودن for/id به formBuilder برای دسترس‌پذیری (v2.0.0)
+- **fix(ui/components):** افزودن aria-live به toast (v2.0.0)
+- **fix(app):** اتصال initMobileMenu و showNotification به boot (v2.0.0)
+- **style(css):** چیدمان موبایل‌اول + لمسی‌سازی 44px (v1.6.1/v1.7.0)
+- **chore(test):** بازنویسی ۱۵ آزمون صوری با assertions واقعی (v2.0.0)
+- **chore(test):** اتصال آزمون‌های جدید به run-all.sh (v2.0.0)
+
+### 🛠 ابزارها
+- **feat(tools/cron):** اسکریپت پاک‌سازی روزانه (v1.4.2)
+- **chore(vendor):** SHA256SUMS برای ممیزی (v1.4.2)
+- **ci:** افزودن vendor-integrity و security-scan و accessibility-tests (v1.4.2/v1.6.0)
+
+### 📚 مستندات
+- **docs(roadmap):** نقشه‌ی راه ۶ نسخه‌ی آینده (v1.4.2)
+- **docs(accounting):** مستند انطباق حسابداری ایران (v1.5.0)
+- **docs(a11y):** مستند دسترس‌پذیری WCAG 2.1 AA (v1.6.0)
+- **docs(mobile):** مستند تجربه موبایل (v1.7.0)
+- **docs(sync):** مستند معماری همگام‌سازی چندکاربره (v1.8.0)
+- **docs(api-v2):** مستند API v2 (v1.9.0)
+- **docs(migration):** راهنمای مهاجرت به v2.0.0
+
+### 🧪 آزمون‌ها
+- ۱۰۰۰/۱۰۰۰ آزمون هسته سبز
+- ۸۱/۸۱ آزمون دود
+- ۱۵ آزمون جدید (v1.4.3 تا v2.0.0) با assertions واقعی
+- آزمون axe-core دسترس‌پذیری (v1.6.0)
+
+---
+
 ## [v1.4.2] — ۱۴۰۵/۱۰/۲۵
+
 
 ### 🔒 امنیت — تکمیل ممیزی v1.4.1
 

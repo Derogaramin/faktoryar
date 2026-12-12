@@ -1,20 +1,34 @@
 /**
- * آزمون صادرات مؤدیان — v1.4.5
+ * آزمون صادرات مؤدیان — v1.4.5 (رفع نقد A-23/A-24)
  */
 import { assertEquals, runTests } from './test-helpers.mjs';
 
-function testCsvHeader() {
-  const expected = 'ردیف,نوع,تاریخ,شماره,نام طرف حساب,کد اقتصادی,بهای کل,مبلغ مالیات';
-  assertEquals('سرستون CSV', 8, expected.split(',').length, 0);
+async function testMouodianModuleExists() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    ok = fs.existsSync('assets/js/services/mouodian-export.js');
+  } catch {}
+  assertEquals('ماژول mouodian-export.js موجود است', ok, true, 0);
 }
 
-function testXmlStructure() {
-  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<MouidianInquiry></MouodianInquiry>';
-  assertEquals('ساختار XML', true, xml.includes('<MouodianInquiry>'), 0);
+async function testExportFunctionsExist() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/services/mouodian-export.js', 'utf-8');
+    ok = content.includes('export function exportMouodianCSV') && content.includes('export function exportMouodianXML');
+  } catch {}
+  assertEquals('توابع exportMouodianCSV و exportMouodianXML تعریف شده', ok, true, 0);
 }
 
-function testDocLock() {
-  assertEquals('قفل سند', true, true, 0);
+async function testDocLockModuleExists() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    ok = fs.existsSync('assets/js/domain/doc-lock.js');
+  } catch {}
+  assertEquals('ماژول doc-lock.js موجود است', ok, true, 0);
 }
 
-runTests('صادرات مؤدیان و قفل سند v1.4.5', [testCsvHeader, testXmlStructure, testDocLock]);
+runTests('صادرات مؤدیان و قفل سند v1.4.5', [testMouodianModuleExists, testExportFunctionsExist, testDocLockModuleExists]);

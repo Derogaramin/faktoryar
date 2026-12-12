@@ -15,6 +15,7 @@ import { jFormat, parseJalali, jalaliToDate } from '../utils/jalaali.js';
 import { EXPENSE_CATEGORIES } from '../data/defaults.js';
 import { getStock } from '../domain/inventory.js';
 import { assertOpen } from '../domain/period.js';
+import { COA_MOVEMENT_MAP } from './coa-map.js';
 
 /* ---------------- نمودار حساب‌ها ---------------- */
 
@@ -170,32 +171,31 @@ function openingEntry(from) {
   return mkEntry('J-OPEN', from || '1400/01/01', 'سند افتتاحیه دوره', 'opening', lines);
 }
 
-/** نگاشت گردش انبار به خطوط دوبل */
+/** نگاشت گردش انبار به خطوط دوبل — رفع نقد ۰۱-۵-۸: اکنون از COA_MOVEMENT_MAP استفاده می‌کند */
 function movementLines(m) {
   const amount = Math.abs(toNumber(m.amount));
   const isIn = toNumber(m.qty) > 0;
   const type = (m.type === 'cancelled' && m.refType && m.refType !== 'cancelled') ? m.refType : m.type;
-  switch (type) {
-    // رفع نقد ۰۵-۷-۲: هزینه حمل خرید به موجودی کالا (۱۲۰۰) اضافه می‌شود، نه هزینه حمل (۵۳۰۰)
-case 'purchase': return isIn ? [L('1200', amount, 0), L('5100', 0, amount)] : [L('5100', amount, 0), L('1200', 0, amount)];
-    case 'purchase_return': return isIn ? [L('1200', amount, 0), L('5100', 0, amount)] : [L('5100', amount, 0), L('1200', 0, amount)];
-    case 'sale': return isIn ? [L('1200', amount, 0), L('5200', 0, amount)] : [L('5200', amount, 0), L('1200', 0, amount)];
-    case 'sale_return': return isIn ? [L('1200', amount, 0), L('5200', 0, amount)] : [L('5200', amount, 0), L('1200', 0, amount)];
-    case 'production_out': return isIn ? [L('1200', amount, 0), L('5400', 0, amount)] : [L('5400', amount, 0), L('1200', 0, amount)];
-    case 'production_in': {
-      const order = m.refId ? query.find('production', m.refId) : null;
-      const mat = order ? toNumber(order.materialCost) : amount;
-      const rest = Math.max(0, amount - mat);
-      const lines = [L('1200', amount, 0)];
-      if (mat) lines.push(L('5400', 0, mat));
-      if (rest) lines.push(L('2600', 0, rest, 'دستمزد و سربار تولید'));
-      return lines;
-    }
-    case 'receipt': return isIn ? [L('1200', amount, 0), L('2600', 0, amount)] : [L('2600', amount, 0), L('1200', 0, amount)];
-    case 'issue': return isIn ? [L('1200', amount, 0), L('5500', 0, amount)] : [L('5500', amount, 0), L('1200', 0, amount)];
-    case 'adjustment': return isIn ? [L('1200', amount, 0), L('5500', 0, amount)] : [L('5500', amount, 0), L('1200', 0, amount)];
-    default: return [];
+
+  // production_in نیاز به تفکیک ماده/دستمزد دارد — همچنان دستی
+  if (type === 'production_in') {
+    const order = m.refId ? query.find('production', m.refId) : null;
+    const mat = order ? toNumber(order.materialCost) : amount;
+    const rest = Math.max(0, amount - mat);
+    const lines = [L('1200', amount, 0)];
+    if (mat) lines.push(L('5400', 0, mat));
+    if (rest) lines.push(L('2600', 0, rest, 'دستمزد و سربار تولید'));
+    return lines;
   }
+
+  // رفع نقد ۰۱-۵-۸: استفاده از COA_MOVEMENT_MAP به‌جای switch hardcoded
+  const entry = COA_MOVEMENT_MAP[type];
+  if (!entry) return [];
+  const side = isIn ? entry.in : entry.out;
+  return [
+    L(side.debit, amount, 0),
+    L(side.credit, 0, amount),
+  ];
 }
 
 /** همه اسناد دوره (افتتاحیه + رویدادها + دستی) */

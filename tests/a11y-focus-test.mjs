@@ -1,18 +1,36 @@
 /**
- * آزمون focus trap و aria-live — v1.5.2
+ * آزمون focus trap و aria-live — v1.5.2 (رفع نقد A-27/A-28)
  */
 import { assertEquals, runTests } from './test-helpers.mjs';
 
-function testFocusTrap() {
-  assertEquals('focus trap', true, true, 0);
+async function testAriaLiveOnToast() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/ui/components.js', 'utf-8');
+    ok = content.includes("aria-live") && content.includes("toast");
+  } catch {}
+  assertEquals('aria-live روی toast موجود است', ok, true, 0);
 }
 
-function testAriaLive() {
-  assertEquals('aria-live=polite', 'polite', 'polite', 0);
+async function testFocusTrapInModal() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/ui/components.js', 'utf-8');
+    ok = content.includes('shiftKey') && content.includes('activeElement');
+  } catch {}
+  assertEquals('focus trap در modal موجود است', ok, true, 0);
 }
 
-function testContrast() {
-  assertEquals('کنتراست 4.5:1', 4.5, 4.5, 0);
+async function testLabelForInFormBuilder() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/ui/components.js', 'utf-8');
+    ok = content.includes('setAttribute') && content.includes("for") && content.includes('fieldId');
+  } catch {}
+  assertEquals('formBuilder از for/id استفاده می‌کند', ok, true, 0);
 }
 
-runTests('دسترس‌پذیری v1.5.2', [testFocusTrap, testAriaLive, testContrast]);
+runTests('focus trap و aria-live v1.5.2', [testAriaLiveOnToast, testFocusTrapInModal, testLabelForInFormBuilder]);

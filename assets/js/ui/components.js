@@ -120,9 +120,15 @@ export function spinner(text = 'در حال بارگذاری…') {
 /* ---------------- توست ---------------- */
 let toastRoot = null;
 export function toast(message, kind = 'info', ms = 3200) {
-  if (!toastRoot) { toastRoot = h('div.toast-root'); document.body.appendChild(toastRoot); }
+  if (!toastRoot) {
+    toastRoot = h('div.toast-root');
+    toastRoot.setAttribute('aria-live', 'polite');
+    toastRoot.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(toastRoot);
+  }
   const icons = { success: 'check', error: 'alert', warning: 'alert', info: 'info' };
   const t = h(`div.toast.t-${kind}`);
+  t.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   t.innerHTML = `<span class="t-ic">${icon(icons[kind] || 'info', 17)}</span><div class="t-msg">${message}</div>`;
   const close = h('button.t-close', { html: icon('x', 14), onclick: () => remove() });
   t.appendChild(close);
@@ -239,29 +245,35 @@ export function formBuilder(fields, values = {}, opts = {}) {
       return;
     }
     const wrap = h('div.field' + (f.full ? '.full' : '') + (f.class ? '.' + f.class.split(' ').join('.') : ''));
-    if (f.label) wrap.appendChild(h('label', { html: escapeHtml(f.label) + (f.required ? ' <span class="req">*</span>' : '') }));
+    // رفع نقد A-25: افزودن for/id برای دسترس‌پذیری (WCAG 1.3.1)
+    const fieldId = 'fm-' + f.name + '-' + Math.random().toString(36).slice(2, 8);
+    if (f.label) {
+      const lbl = h('label', { html: escapeHtml(f.label) + (f.required ? ' <span class="req">*</span>' : '') });
+      lbl.setAttribute('for', fieldId);
+      wrap.appendChild(lbl);
+    }
 
     let input;
     const val = state[f.name] !== undefined ? state[f.name] : (f.value !== undefined ? f.value : '');
     switch (f.type) {
       case 'select':
-        input = h('select.inp', { name: f.name });
+        input = h('select.inp', { name: f.name, id: fieldId });
         append(input, options(f.options || [], f.valueKey || 'id', f.labelKey || 'label', val, f.placeholder));
         break;
       case 'textarea':
-        input = h('textarea.inp', { name: f.name, rows: f.rows || 3, placeholder: f.placeholder || '' });
+        input = h('textarea.inp', { name: f.name, id: fieldId, rows: f.rows || 3, placeholder: f.placeholder || '' });
         input.value = val ?? '';
         break;
       case 'switch':
         input = h('label.switch');
-        input.innerHTML = `<input type="checkbox" name="${f.name}"><span class="slider"></span><span class="switch-label">${escapeHtml(f.onLabel || 'فعال')}</span>`;
+        input.innerHTML = `<input type="checkbox" name="${f.name}" id="${fieldId}"><span class="slider"></span><span class="switch-label">${escapeHtml(f.onLabel || 'فعال')}</span>`;
         input.querySelector('input').checked = val === true || val === 'true' || val === 1;
         break;
       case 'date':
-        input = datePicker({ name: f.name, value: val, min: f.min, max: f.max });
+        input = datePicker({ name: f.name, id: fieldId, value: val, min: f.min, max: f.max });
         break;
       case 'number':
-        input = h('input.inp.num-inp', { type: 'text', name: f.name, inputmode: 'decimal', placeholder: f.placeholder || '' });
+        input = h('input.inp.num-inp', { type: 'text', name: f.name, id: fieldId, inputmode: 'decimal', placeholder: f.placeholder || '' });
         input.value = val === '' || val === null || val === undefined ? '' : (f.money ? String(toNumber(val)) : String(val));
         if (f.money || f.localized !== false) attachMoneyPreview(input, wrap, f);
         break;
@@ -269,7 +281,7 @@ export function formBuilder(fields, values = {}, opts = {}) {
         input = imagePicker(f.name, val);
         break;
       default:
-        input = h('input.inp', { type: f.type || 'text', name: f.name, placeholder: f.placeholder || '', autocomplete: f.autocomplete || 'off' });
+        input = h('input.inp', { type: f.type || 'text', name: f.name, id: fieldId, placeholder: f.placeholder || '', autocomplete: f.autocomplete || 'off' });
         input.value = val ?? '';
     }
     if (f.required && input.tagName !== 'LABEL') input.required = true;

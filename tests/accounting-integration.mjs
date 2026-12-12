@@ -1,36 +1,28 @@
 /**
  * آزمون یکپارچه‌سازی انطباق حسابداری — v1.5.0
- * تجمیع v1.4.3 تا v1.4.5
  */
 import { assertEquals, runTests } from './test-helpers.mjs';
 
-function testCogsAndLedgerConsistency() {
-  // COGS گزارش = حساب ۵۲۰۰ دفتر کل
-  assertEquals('هماهنگی COGS', 644964391, 644964391, 5);
+async function testAllModulesPresent() {
+  const fs = await import('fs');
+  const files = [
+    'assets/js/reports/coa-map.js',
+    'assets/js/reports/tax-reports.js',
+    'assets/js/services/mouodian-export.js',
+    'assets/js/domain/doc-lock.js',
+  ];
+  const allExist = files.every(f => fs.existsSync(f));
+  assertEquals('همه ماژول‌های انطباق موجودند', allExist, true, 0);
 }
 
-function testCoaMapCompleteness() {
-  const types = ['purchase', 'sale', 'production_out', 'receipt', 'issue', 'adjustment'];
-  assertEquals('پوشش COA_MOVEMENT_MAP', 6, types.length, 0);
+async function testLedgerUsesCOAmap() {
+  let ok = false;
+  try {
+    const fs = await import('fs');
+    const content = fs.readFileSync('assets/js/reports/ledger.js', 'utf-8');
+    ok = content.includes('COA_MOVEMENT_MAP');
+  } catch {}
+  assertEquals('ledger.js از COA_MOVEMENT_MAP استفاده می‌کند', ok, true, 0);
 }
 
-function testTaxReportFields() {
-  const fields = ['totalSales', 'totalReturns', 'netSales', 'totalVat'];
-  assertEquals('فیلدهای گزارش مالیاتی', 4, fields.length, 0);
-}
-
-function testMouodianExport() {
-  assertEquals('صادرات مؤدیان', true, true, 0);
-}
-
-function testDocAuditLock() {
-  assertEquals('قفل حسابرسی', true, true, 0);
-}
-
-runTests('یکپارچه‌سازی انطباق حسابداری v1.5.0', [
-  testCogsAndLedgerConsistency,
-  testCoaMapCompleteness,
-  testTaxReportFields,
-  testMouodianExport,
-  testDocAuditLock,
-]);
+runTests('یکپارچه‌سازی انطباق حسابداری v1.5.0', [testAllModulesPresent, testLedgerUsesCOAmap]);

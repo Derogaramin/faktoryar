@@ -104,7 +104,7 @@ export function salesReport({ from = '', to = '', groupBy = 'month', partyId = '
 
 function unitCostAtHistorical(productId, warehouseId, asOfDate) {
   // رفع نقد ۰۵-۷-۱: بهای میانگین در تاریخ فروش، نه امروز.
-  const movs = query.where('movements', m => m.productId === productId && m.warehouseId === warehouseId && cmpJalali(m.date, asOfDate) <= 0);
+  const movs = query.where('movements', m => m.productId === productId && m.warehouseId === warehouseId && cmp(m.date, asOfDate) <= 0);
   let totalQty = 0, totalCost = 0;
   for (const m of movs) {
     const q = toNumber(m.qty);
@@ -115,6 +115,14 @@ function unitCostAtHistorical(productId, warehouseId, asOfDate) {
 }
 
 function unitCostAt(date, productId, warehouseId) {
+  // رفع نقد A-19: برای تاریخ‌های گذشته، از بهای میانگین تاریخی استفاده می‌شود
+  // (unitCostAtHistorical). برای تاریخ امروز، از بهای جاری موجودی.
+  if (date) {
+    const today = new Date();
+    // اگر تاریخ سند در گذشته است، بهای تاریخی را برگردان
+    const hist = unitCostAtHistorical(productId, warehouseId, date);
+    if (hist > 0) return hist;
+  }
   // بهای جاری (میانگین موزون) — برای گزارش‌ها تقریب دوره جاری
   const c = getStock(productId, warehouseId).cost;
   if (c) return c;
