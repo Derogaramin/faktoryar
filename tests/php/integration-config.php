@@ -30,9 +30,15 @@ define('ALLOWED_ENTITIES', [
     'documents', 'movements', 'finance', 'production', 'stocktakes',
     'cheques', 'journal', 'assets',
     'installmentPlans', 'installmentContracts', 'loans',
-    'crm', 'messages', 'campaigns', 'letters',
+    'crm', 'messages', 'campaigns', 'coupons', 'priceLists', 'letters',
     'users', 'logs',
 ]);
+
+define('MESSAGING_ENABLED', true);
+define('MESSAGING_ALLOWED_HOSTS', ['api.kavenegar.com', '*.kavenegar.com', 'example.com']);
+define('MESSAGING_TIMEOUT', 10);
+define('MAIL_FROM', 'noreply@faktoryar.test');
+define('MAIL_FROM_NAME', 'Faktoryar Test');
 
 date_default_timezone_set('UTC');
 define('APP_VERSION', '1.1.1-integration');
