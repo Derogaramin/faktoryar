@@ -27,8 +27,10 @@ define('TOKEN_SECRET', 'CHANGE_ME_ANOTHER_LONG_RANDOM_STRING');
 define('TOKEN_TTL', 86400 * 7);   // عمر توکن: ۷ روز
 
 /* ---------- ۴. دامین‌های مجاز (CORS) ---------- */
-/* '*' = همه (فقط برای تست). در محیط عملیاتی دامین خود را بنویسید. */
-define('ALLOWED_ORIGINS', ['*']);
+/* برای محیط عملیاتی، دامین خود را بنویسید. مثال:
+ * define('ALLOWED_ORIGINS', ['https://yourdomain.com', 'https://app.yourdomain.com']);
+ * '*' = همه (فقط برای توسعه محلی — در محیط عملیاتی هرگز استفاده نکنید) */
+define('ALLOWED_ORIGINS', ['*']);   // TODO: در محیط عملیاتی این را تغییر دهید
 
 /* ---------- ۵. محدودیت‌ها ---------- */
 define('MAX_BODY_BYTES', 64 * 1024 * 1024);   // حداکثر اندازه بدنه درخواست (۶۴ مگابایت)
@@ -49,8 +51,14 @@ define('ALLOWED_ENTITIES', [
 
 /* ---------- ۷. منطقه زمانی و زبان ---------- */
 date_default_timezone_set('Asia/Tehran');
-define('APP_VERSION', '1.0.0');
+define('APP_VERSION', '1.4.0');
 define('DEBUG_MODE', false);   // در محیط عملیاتی حتماً false باشد
+
+/* ---------- ۷-الف. حفاظت CSRF ---------- */
+/* در درخواست‌های POST، سرور هدر X-CSRF-Token را بررسی می‌کند.
+ * این توکن در پاسخ /auth/login برگردانده می‌شود و کلاینت باید آن را در
+ * همه درخواست‌های تغییردهنده ارسال کند. */
+define('CSRF_PROTECTION', true);
 
 /* ---------- ۷-ب. پیام‌رسانی (پروکسی پنل پیامک و ایمیل) ---------- */
 /*

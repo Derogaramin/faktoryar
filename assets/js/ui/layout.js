@@ -27,6 +27,7 @@ export const NAV = [
       { key: 'sale_return', label: 'مرجوعی فروش', icon: 'back' },
       { key: 'proforma', label: 'پیش‌فاکتور', icon: 'file' },
       { key: 'customers', label: 'مشتریان', icon: 'users' },
+      { key: 'crm', label: 'مدیریت ارتباط با مشتری (CRM)', icon: 'users' },
     ],
   },
   {
@@ -87,13 +88,14 @@ export const NAV = [
   {
     group: 'سامانه', items: [
       { key: 'hardware', label: 'اتصال سخت‌افزار', icon: 'plug' },
-      { key: 'settings', label: 'تنظیمات', icon: 'settings' },
-      { key: 'data', label: 'داده، پشتیبان و سرور', icon: 'cloud' },
+      { key: 'letters', label: 'مکاتبات اداری', icon: 'mail' },
       { key: 'mouodian', label: 'سامانه مؤدیان', icon: 'shield' },
-      { key: 'users', label: 'کاربران و دسترسی', icon: 'lock' },
-      { key: 'logs', label: 'گزارش عملیات', icon: 'history' },
-      { key: 'guide', label: 'راهنما و مستندات', icon: 'book' },
-      { key: 'about', label: 'درباره سامانه', icon: 'info' },
+      { key: 'settings', label: 'تنظیمات سامانه', icon: 'settings' },
+      { key: 'data', label: 'داده، پشتیبان و سرور', icon: 'database' },
+      { key: 'users', label: 'کاربران و دسترسی', icon: 'user' },
+      { key: 'logs', label: 'رویدادها', icon: 'list' },
+      { key: 'guide', label: 'راهنما', icon: 'help' },
+      { key: 'about', label: 'درباره', icon: 'info' },
     ],
   },
 ];
@@ -104,12 +106,12 @@ export function buildLayout() {
   const app = document.getElementById('app');
   app.innerHTML = '';
 
-  const sidebar = h('aside.sidebar', { id: 'sidebar' });
+  const sidebar = h('aside.sidebar', { id: 'sidebar', role: 'navigation', 'aria-label': 'منوی اصلی فاکتوریار' });
   sidebar.appendChild(buildSidebarContent());
 
   const main = h('div.main');
   main.appendChild(buildTopbar());
-  const content = h('main#content');
+  const content = h('main#content', { role: 'main', 'aria-label': 'محتوای اصلی' });
   main.appendChild(content);
 
   app.appendChild(sidebar);

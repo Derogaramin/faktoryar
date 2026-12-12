@@ -42,6 +42,8 @@ const V = {
   basics: () => import('./views/basics.js'),
   hardware: () => import('./views/hardware.js'),
   installments: () => import('./views/installments.js'),
+  crm: () => import('./views/crm.js'),
+  letters: () => import('./views/letters.js'),
   notFound: () => import('./views/notFound.js'),
 };
 
@@ -105,6 +107,8 @@ const ROUTES = {
   hardware: wrap(V.hardware),
   installments: wrap(V.installments),
   loans: wrap(V.installments, 'default', { tab: 'loans' }),
+  crm: wrap(V.crm),
+  letters: wrap(V.letters),
   data: wrap(V.data),
   users: wrap(V.users),
   logs: wrap(V.logs),
@@ -164,8 +168,10 @@ async function boot() {
   start();
   hideBoot();
 
-  // اگر داده‌ای وجود ندارد، خوش‌آمدگویی
-  if (!hasAnyData()) {
+  // اگر داده‌ای وجود ندارد و کاربر قبلاً خوش‌آمدگویی را ندیده، نمایش بده
+  // (با prefs.welcomeSeen جلوی نمایش مکرر را می‌گیریم)
+  if (!hasAnyData() && !getPrefs().welcomeSeen) {
+    setPrefs({ welcomeSeen: true, welcomeSeenAt: new Date().toISOString() });
     setTimeout(showWelcome, 500);
   } else {
     autoBackupIfDue();
