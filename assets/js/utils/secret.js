@@ -123,8 +123,8 @@ export async function encodeSecretAsync(plain, password = '') {
   const s = String(plain ?? '');
   if (!s) return '';
   if (!window.crypto || !crypto.subtle) {
-    // fallback به XOR در صورت عدم پشتیبانی (مثلاً file://)
-    return encodeLegacy(plain, password);
+    // رفع V-08: دیگر به XOR fallback نمی‌کنیم — WebCrypto الزامی است
+    throw new Error('WebCrypto در دسترس نیست — رمزنگاری امن ممکن نیست');
   }
   try {
     const enc = new TextEncoder();
@@ -140,8 +140,8 @@ export async function encodeSecretAsync(plain, password = '') {
     combined.set(new Uint8Array(ciphertext), salt.length + iv.length);
     return PREFIX_NEW + toBase64(combined);
   } catch (e) {
-    console.warn('[secret] رمزنگاری WebCrypto ناموفق، fallback به XOR:', e.message);
-    return encodeLegacy(plain, password);
+    // رفع V-08: دیگر به XOR fallback نمی‌کنیم
+    throw new Error('رمزنگاری WebCrypto ناموفک: ' + (e.message || e));
   }
 }
 
@@ -181,6 +181,24 @@ export async function decodeSecretAsync(enc, password = '') {
 export function isEncoded(enc) {
   const raw = String(enc ?? '');
   return raw.startsWith(PREFIX_NEW) || raw.startsWith(PREFIX_LEGACY);
+}
+
+/** آیا مقدار با قالب قدیمی XOR (o1) رمزنگاری‌شده است؟ (نیازمند مهاجرت) */
+export function isLegacyEncoded(enc) {
+  return String(enc ?? '').startsWith(PREFIX_LEGACY);
+}
+
+/**
+ * مهاجرت یک راز از قالب قدیمی XOR (o1) به قالب جدید WebCrypto (e2).
+ * اگر راز از قبل e2 باشد یا خالی باشد، تغییر نمی‌کند.
+ * @returns {Promise<string>} راز با قالب جدید، یا همان راز اگر نیازی به مهاجرت نباشد
+ */
+export async function migrateSecret(enc, password = '') {
+  const raw = String(enc ?? '');
+  if (!raw) return '';
+  if (!raw.startsWith(PREFIX_LEGACY)) return raw; // از قبل e2 یا غیر رمزنگاری‌شده
+  const plain = decodeLegacy(raw, password);
+  return encodeSecretAsync(plain, password);
 }
 
 /** آیا مقدار با قالب جدید رمزنگاری‌شده (e2) است؟ */

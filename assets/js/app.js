@@ -17,6 +17,7 @@ import { initAuth, canRoute, currentUser, showUserMenu } from './ui/auth.js';
 import { initHardware } from './services/hardwareBus.js';
 import { initMobileMenu } from './ui/mobile-menu.js';
 import { showNotification } from './ui/notifications.js';
+import { isLegacyEncoded, migrateSecret } from './utils/secret.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -186,6 +187,7 @@ async function boot() {
 
   if (syncState().enabled && syncState().autoSync) startAutoSync();
   initCloudBackupCron();
+  migrateLegacySecrets();
 
   // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
   // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
@@ -286,6 +288,37 @@ function initHoverPrefetch() {
     const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
     if (V[key]) prefetchView(key);
   }, { passive: true });
+}
+
+/* ---------- مهاجرت اسرار قدیمی XOR به WebCrypto AES-GCM ---------- */
+async function migrateLegacySecrets() {
+  try {
+    const st = settings();
+    const deviceId = (st.server || {}).deviceId || 'local';
+    let migrated = 0;
+    // مهاجرت رمز سرور
+    if (st.server && st.server.passwordEnc && isLegacyEncoded(st.server.passwordEnc)) {
+      try {
+        st.server.passwordEnc = await migrateSecret(st.server.passwordEnc, deviceId);
+        migrated++;
+      } catch (e) { console.warn('[migrate] رمز سرور مهاجرت نشد:', e.message); }
+    }
+    // مهاجرت کلید/رمز SMS
+    if (st.sms) {
+      if (st.sms.apiKeyEnc && isLegacyEncoded(st.sms.apiKeyEnc)) {
+        try { st.sms.apiKeyEnc = await migrateSecret(st.sms.apiKeyEnc, deviceId); migrated++; } catch (e) { /* best-effort */ }
+      }
+      if (st.sms.passwordEnc && isLegacyEncoded(st.sms.passwordEnc)) {
+        try { st.sms.passwordEnc = await migrateSecret(st.sms.passwordEnc, deviceId); migrated++; } catch (e) { /* best-effort */ }
+      }
+    }
+    if (migrated > 0) {
+      setSettings({ server: st.server, sms: st.sms });
+      log('مهاجرت اسرار قدیمی به WebCrypto', 'security', '', migrated + ' راز');
+    }
+  } catch (e) {
+    console.warn('[migrate] مهاجرت اسرار ناموفق:', e.message);
+  }
 }
 
 /* ---------- پشتیبان خودکار ابری (cron) ---------- */
