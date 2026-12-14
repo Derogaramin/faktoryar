@@ -316,6 +316,8 @@ final class Api
                     Db::run('UPDATE fk_records SET deleted = 1, updated_at = ?, device_id = ? WHERE entity = ? AND ext_id = ?',
                         [date('Y-m-d H:i:s'), $deviceId, $entity, $extId]);
                     $applied++;
+                    // رفع V-16: رد حسابرسی برای حذف موجودیت‌های مالی
+                    self::auditFinancialChange($sessUser, 'delete', $entity, $extId, $data);
                     continue;
                 }
                 if (!is_array($data)) { $skipped++; continue; }
@@ -336,10 +338,14 @@ final class Api
                 if ($existing) {
                     Db::run('UPDATE fk_records SET payload = ?, name = ?, updated_at = ?, device_id = ?, deleted = 0, rev = rev + 1 WHERE id = ?',
                         [$payload, $name, date('Y-m-d H:i:s', strtotime($updatedAt) ?: time()), $deviceId, $existing['id']]);
+                    // رفع V-16: رد حسابرسی برای ویرایش موجودیت‌های مالی
+                    self::auditFinancialChange($sessUser, 'edit', $entity, $extId, $data);
                 } else {
                     Db::run('INSERT INTO fk_records (entity, ext_id, payload, name, updated_at, device_id, created_at, rev)
                              VALUES (?, ?, ?, ?, ?, ?, NOW(), 1)',
                         [$entity, $extId, $payload, $name, date('Y-m-d H:i:s', strtotime($updatedAt) ?: time()), $deviceId]);
+                    // رفع V-16: رد حسابرسی برای ایجاد موجودیت‌های مالی
+                    self::auditFinancialChange($sessUser, 'create', $entity, $extId, $data);
                 }
                 $applied++;
             }
@@ -408,6 +414,33 @@ final class Api
              ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by), updated_at = NOW()',
             [$scope, $key, $value, $userId]
         );
+    }
+
+    /**
+     * رفع V-16: ثبت رد حسابرسی برای تغییرات موجودیت‌های مالی.
+     * موجودیت‌های حساس: documents, finance, cheques, journal.
+     * برای این موجودیت‌ها، هر create/edit/delete در fk_audit_log ثبت می‌شود.
+     */
+    private static function auditFinancialChange(?array $sessUser, string $op, string $entity, string $extId, ?array $data): void
+    {
+        static $financialEntities = ['documents', 'finance', 'cheques', 'journal'];
+        if (!in_array($entity, $financialEntities, true)) {
+            return;
+        }
+        $username = (string)($sessUser['username'] ?? 'unknown');
+        $userId = isset($sessUser['id']) ? (int)$sessUser['id'] : null;
+        $action = $entity . '_' . $op; // مثلاً documents_create, finance_edit, cheques_delete
+        $detail = [
+            'ext_id' => $extId,
+            'docNumber' => $data['docNumber'] ?? null,
+            'amount' => $data['calc']['total'] ?? ($data['amount'] ?? null),
+            'op' => $op,
+        ];
+        try {
+            Auth::audit($username, $action, $userId, $entity, $detail, true);
+        } catch (Throwable $e) {
+            // audit نباید جلوی عملیات اصلی را بگیرد
+        }
     }
 
     /* ================ CRUD ================ */

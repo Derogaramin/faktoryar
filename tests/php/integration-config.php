@@ -14,6 +14,9 @@ define('DB_PASS', 'test');
 define('DB_CHARSET', 'utf8mb4');
 
 define('API_KEY', 'INTEGRATION_TEST_KEY_0123456789abcdef0123456789abcdef');
+// محیط آزمون: backward-compat فعال تا integration test با API_KEY جهانی کار کند.
+// در production باید false یا تعریف‌نشده باشد.
+define('ALLOW_LEGACY_API_KEY', true);
 define('TOKEN_SECRET', 'INTEGRATION_TEST_SECRET_0123456789');
 define('TOKEN_TTL', 3600);
 
