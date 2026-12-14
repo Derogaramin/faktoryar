@@ -18,6 +18,7 @@ import { initHardware } from './services/hardwareBus.js';
 import { initMobileMenu } from './ui/mobile-menu.js';
 import { showNotification } from './ui/notifications.js';
 import { isLegacyEncoded, migrateSecret } from './utils/secret.js';
+import { migrateLargeCollections } from './data/indexeddb.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -189,6 +190,7 @@ async function boot() {
   initCloudBackupCron();
   migrateLegacySecrets();
   initSentry();
+  initIndexedDBMigration();
 
   // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
   // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
@@ -289,6 +291,22 @@ function initHoverPrefetch() {
     const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
     if (V[key]) prefetchView(key);
   }, { passive: true });
+}
+
+/* ---------- مهاجرت اختیاری به IndexedDB برای داده‌های بزرگ ---------- */
+async function initIndexedDBMigration() {
+  // اگر تنظیم useIndexedDB فعال باشد و داده‌های بزرگی داریم، مهاجرت می‌دهد.
+  // این مهاجرت اختیاری است و در صورت شکست، داده‌های localStorage حفظ می‌شوند.
+  try {
+    const st = settings();
+    if (!(st.indexeddb || {}).enabled) return;
+    const result = await migrateLargeCollections();
+    if (result && result.migrated) {
+      log('مهاجرت به IndexedDB', 'data', '', result.migrated + ' رکورد');
+    }
+  } catch (e) {
+    console.warn('[indexeddb] مهاجرت ناموفق:', e.message);
+  }
 }
 
 /* ---------- Sentry: خطاهای سمت کلاینت ---------- */
