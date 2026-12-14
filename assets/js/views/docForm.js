@@ -1080,7 +1080,16 @@ function renderForm(type, meta, existing, params) {
 /* ---------- ابزارهای فرم ---------- */
 function fieldWrap(label, control, required = false) {
   const f = h('div.field');
-  f.appendChild(h('label', { html: E(label) + (required ? ' <span class="req">*</span>' : '') }));
+  const lblEl = h('label', { html: E(label) + (required ? ' <span class="req">*</span>' : '') });
+  // WCAG 4.1.2: ارتباط label با control از طریق for/id برای select‌ها و input‌ها
+  if (control && typeof control.tagName === 'string' &&
+      (control.tagName === 'SELECT' || control.tagName === 'INPUT' || control.tagName === 'TEXTAREA') &&
+      !control.id && !control.getAttribute('aria-label') && !control.getAttribute('aria-labelledby')) {
+    const uid = 'fw-' + Math.random().toString(36).slice(2, 10);
+    control.id = uid;
+    lblEl.setAttribute('for', uid);
+  }
+  f.appendChild(lblEl);
   f.appendChild(control);
   return f;
 }
