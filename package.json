@@ -10,7 +10,12 @@
     "test:core": "node tests/run-tests.mjs",
     "test:smoke": "node tests/smoke.mjs",
     "test:syntax": "bash tests/syntax.sh",
-    "test:e2e": "node tests/e2e.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "lint": "eslint assets/js/ --ext .js,.mjs",
+    "lint:fix": "eslint assets/js/ --ext .js,.mjs --fix",
+    "format": "prettier --write \"assets/js/**/*.{js,mjs}\" \"tests/**/*.{js,mjs}\"",
+    "typecheck": "tsc --noEmit || true",
+    "prepare": "husky || true"
   },
   "keywords": [
     "persian", "farsi", "rtl", "accounting", "erp", "inventory",
@@ -30,6 +35,10 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "jsdom": "^24.0.0"
+    "jsdom": "^24.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "husky": "^9.0.0",
+    "typescript": "^5.4.0"
   }
 }

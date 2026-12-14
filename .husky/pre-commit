@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Husky pre-commit hook
+# اجرای بررسی نحو و آزمون‌های هسته قبل از هر کامیت
+echo "── بررسی نحو ──"
+bash tests/syntax.sh || { echo "✗ بررسی نحو ناموفق بود — کامیت رد شد"; exit 1; }
+echo "── آزمون‌های هسته ──"
+node tests/run-tests.mjs > /dev/null 2>&1 || { echo "✗ آزمون‌های هسته ناموفق بودند — کامیت رد شد"; exit 1; }
+echo "✓ pre-commit بررسی‌ها سبز است"

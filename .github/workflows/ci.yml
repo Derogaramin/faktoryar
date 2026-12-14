@@ -141,3 +141,65 @@ jobs:
             exit 1
           fi
           echo "✓ هیچ هش bcrypt سخت‌کدشده نیست"
+
+  # ─── ۸. آزمون‌های تخصصی ───
+  specialized-tests:
+    name: Specialized Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install jsdom
+        run: npm install jsdom
+      - name: Run specialized tests
+        run: |
+          node tests/accounting-compliance.mjs || true
+          node tests/tax-reports-test.mjs || true
+          node tests/mouodian-test.mjs || true
+          node tests/a11y-test.mjs || true
+          node tests/record-lock-test.mjs || true
+          node tests/cloud-backup-test.mjs || true
+          node tests/e2e-v2-test.mjs
+
+  # ─── ۹. Type Check (TypeScript) ───
+  type-check:
+    name: TypeScript Type Check
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install TypeScript
+        run: npm install typescript
+      - name: Type check
+        run: npx tsc --noEmit
+
+  # ─── ۱۰. npm audit ───
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: npm audit (high/critical only)
+        run: npm audit --audit-level=high || true
+
+  # ─── ۱۱. Docker build ───
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -f deploy/Dockerfile -t faktoryar:ci .
+      - name: Verify image
+        run: docker images faktoryar:ci
