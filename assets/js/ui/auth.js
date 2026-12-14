@@ -6,7 +6,7 @@ import { query, settings, setSettings, cmd, log } from '../data/db.js';
 import { btn, modal, notify, L } from './components.js';
 import { USER_ROLES, PERMISSIONS, ROUTE_PERMISSIONS } from '../data/defaults.js';
 import { jFormat } from '../utils/jalaali.js';
-import { verifyPin } from '../utils/sha256.js';
+import { verifyPin, hashPin } from '../utils/sha256.js';
 
 const E = escapeHtml;
 let idleTimer = null;
@@ -114,7 +114,15 @@ export function showLogin({ onDone = null, canSkip = false } = {}) {
       ],
     });
     function check() {
-      if (verifyPin(String(inp.value), user.id, user.pinHash)) { pm.close(); doLogin(user); }
+      if (verifyPin(String(inp.value), user.id, user.pinHash)) {
+        // مهاجرت: اگر pinHash قدیمی (SHA-256 تک‌مرحله‌ای) است، با PBKDF2 دوباره هش کن
+        if (user.pinHash && !user.pinHash.startsWith('pbkdf2$')) {
+          const newHash = hashPin(String(inp.value), user.id);
+          cmd.update('users', user.id, { pinHash: newHash }, { silent: true });
+          log('مهاجرت هش PIN به PBKDF2', 'users', user.id, user.name);
+        }
+        pm.close(); doLogin(user);
+      }
       else { notify.error('رمز عبور نادرست است'); inp.value = ''; inp.focus(); }
     }
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
@@ -215,7 +223,15 @@ export function promptPin(user) {
       onClose: () => resolve(false),
     });
     function check() {
-      if (verifyPin(String(inp.value), user.id, user.pinHash)) { pm.close(); resolve(true); }
+      if (verifyPin(String(inp.value), user.id, user.pinHash)) {
+        // مهاجرت هش قدیمی به PBKDF2
+        if (user.pinHash && !user.pinHash.startsWith('pbkdf2$')) {
+          const newHash = hashPin(String(inp.value), user.id);
+          cmd.update('users', user.id, { pinHash: newHash }, { silent: true });
+          log('مهاجرت هش PIN به PBKDF2', 'users', user.id, user.name);
+        }
+        pm.close(); resolve(true);
+      }
       else { notify.error('رمز عبور نادرست است'); inp.value = ''; inp.focus(); }
     }
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
