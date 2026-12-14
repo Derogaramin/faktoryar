@@ -5,6 +5,7 @@ import { h, append, el, clear, icon, options, escapeHtml } from '../utils/dom.js
 import { money, num, toFa, getNumberSettings, toNumber } from '../utils/numbers.js';
 import { jFormat, todayJ, pad, calendarGrid, WEEK_DAYS_SHORT, J_MONTHS, parseJalali, toGregorian, jMonthLength } from '../utils/jalaali.js';
 import { debounce } from '../utils/helpers.js';
+import { labeledField, makeClickable, ariaLabel } from '../utils/a11y.js';
 
 const L = v => getNumberSettings().faDigits ? toFa(v) : String(v);
 
@@ -155,9 +156,14 @@ export const notify = {
 // v1.5.2: modal اکنون focus trap دارد (رفع WCAG 2.4.3)
 export function modal({ title = '', content, footer = null, size = 'md', onClose, class: cls = '' }) {
   const back = h('div.modal-backdrop' + (cls ? '.' + cls.split(' ').join('.') : ''));
-  const box = h(`div.modal.m-${size}`, { role: 'dialog', 'aria-modal': 'true' });
+  // رفع aria-dialog-name: هر مودال یک titleId یکتا می‌گیرد و با aria-labelledby به h3 عنوان متصل می‌شود
+  const titleId = 'modal-title-' + Math.random().toString(36).slice(2, 10);
+  const box = h(`div.modal.m-${size}`, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId });
+  if (!title) box.setAttribute('aria-label', 'مودال');
   const head = h('div.modal-head');
-  head.appendChild(h('h3', { html: title }));
+  const titleEl = h('h3', { html: title || 'مودال' });
+  titleEl.id = titleId;
+  head.appendChild(titleEl);
   head.appendChild(iconBtn('x', 'بستن', close));
   const body = h('div.modal-body');
   append(body, content);
