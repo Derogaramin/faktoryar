@@ -188,6 +188,7 @@ async function boot() {
   if (syncState().enabled && syncState().autoSync) startAutoSync();
   initCloudBackupCron();
   migrateLegacySecrets();
+  initSentry();
 
   // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
   // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
@@ -288,6 +289,57 @@ function initHoverPrefetch() {
     const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
     if (V[key]) prefetchView(key);
   }, { passive: true });
+}
+
+/* ---------- Sentry: خطاهای سمت کلاینت ---------- */
+let sentryLoaded = false;
+async function initSentry() {
+  // Sentry فقط در محیط عملیاتی و اگر DSN تنظیم شده باشد فعال می‌شود.
+  // DSN از localStorage (fk_settings.sentryDsn) خوانده می‌شود.
+  try {
+    const st = settings();
+    const dsn = (st.sentry || {}).dsn;
+    if (!dsn || location.hostname.includes('localhost') || location.protocol === 'file:') return;
+    // dynamic import — Sentry فقط هنگام نیاز بارگذاری می‌شود
+    const Sentry = await import('https://browser.sentry-cdn.com/7.100.0/build/esm/index.js').catch(() => null);
+    if (!Sentry || !Sentry.init) return;
+    Sentry.init({
+      dsn,
+      release: 'faktoryar@' + APP_VERSION,
+      environment: 'production',
+      tracesSampleRate: 0.1,
+      replaysSessionSampleRate: 0.01,
+      replaysOnErrorSampleRate: 1.0,
+    });
+    sentryLoaded = true;
+    // global error handler
+    window.addEventListener('error', (e) => {
+      if (sentryLoaded && e.error) Sentry.captureException(e.error);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      if (sentryLoaded && e.reason) Sentry.captureException(e.reason);
+    });
+    log('Sentry فعال شد', 'monitoring', '', dsn.slice(0, 20) + '...');
+  } catch (e) {
+    console.warn('[sentry] فعال‌سازی ناموفق:', e.message);
+  }
+}
+
+/** گزارش خطا به Sentry (اگر فعال باشد) یا console */
+export function reportError(error, context = {}) {
+  if (sentryLoaded && window.Sentry) {
+    try { window.Sentry.captureException(error, { extra: context }); } catch {}
+  }
+  console.error('[error]', error, context);
+}
+
+/** گزارش اطلاعات به Sentry */
+export function reportInfo(message, data = {}) {
+  if (sentryLoaded && window.Sentry) {
+    try { window.Sentry.captureMessage(message, 'info', { extra: data }); } catch {}
+  } else {
+    console.info('[info]', message, data);
+  }
 }
 
 /* ---------- مهاجرت اسرار قدیمی XOR به WebCrypto AES-GCM ---------- */

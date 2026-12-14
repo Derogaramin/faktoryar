@@ -156,6 +156,135 @@ services:
       # تا به‌صورت پیش‌فرض در محیط عملیاتی بالا نیاید
       - admin
 
+  # ─────────────────────── مانیتورینگ: Loki ───────────────────────
+  # رفع V-28: تجمیع لاگ‌های سرور
+  loki:
+    image: grafana/loki:2.9.0
+    container_name: faktoryar-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki_data:/loki
+    networks:
+      - faktoryar-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    profiles:
+      - monitoring
+
+  # ─────────────────────── مانیتورینگ: Promtail ───────────────────────
+  # جمع‌آوری لاگ‌های Apache و MySQL و ارسال به Loki
+  promtail:
+    image: grafana/promtail:2.9.0
+    container_name: faktoryar-promtail
+    restart: unless-stopped
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/promtail.yml:ro
+      - ./logs:/var/log/faktoryar:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/promtail.yml
+    depends_on:
+      - loki
+    networks:
+      - faktoryar-net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: '0.25'
+    profiles:
+      - monitoring
+
+  # ─────────────────────── مانیتورینگ: Grafana ───────────────────────
+  grafana:
+    image: grafana/grafana:10.0.0
+    container_name: faktoryar-grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:?GRAFANA_PASSWORD در .env الزامی است}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - loki
+    networks:
+      - faktoryar-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    profiles:
+      - monitoring
+
+  # ─────────────────────── مانیتورینگ: Alertmanager ───────────────────────
+  # رفع V-29: هشدار روی brute-force و خطاهای مکرر
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: faktoryar-alertmanager
+    restart: unless-stopped
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command: --config.file=/etc/alertmanager/alertmanager.yml
+    networks:
+      - faktoryar-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: '0.25'
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    profiles:
+      - monitoring
+
+  # ─────────────────────── پشتیبان خودکار ───────────────────────
+  # رفع V-30: backup cron روزانه
+  backup:
+    image: mysql:8.0
+    container_name: faktoryar-backup
+    restart: "no"
+    environment:
+      DB_HOST: db
+      DB_USER: "${DB_USER:-faktoryar}"
+      DB_PASS: "${DB_PASSWORD:?DB_PASSWORD در .env الزامی است}"
+      DB_NAME: "${DB_NAME:-faktoryar}"
+      S3_ENDPOINT: "${S3_ENDPOINT:-}"
+      S3_BUCKET: "${S3_BUCKET:-}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY:-}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY:-}"
+      BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-30}"
+    volumes:
+      - ./backup-cron.sh:/backup-cron.sh:ro
+    entrypoint: ["/bin/bash", "/backup-cron.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - faktoryar-net
+    profiles:
+      - backup
+
 # ─────────────────────── شبکه و حجم‌ها ───────────────────────
 networks:
   faktoryar-net:
@@ -165,4 +294,8 @@ volumes:
   db_data:
     driver: local
   web_ratelimit:
+    driver: local
+  loki_data:
+    driver: local
+  grafana_data:
     driver: local
