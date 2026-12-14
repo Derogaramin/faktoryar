@@ -107,6 +107,30 @@ export function buildPayload(doc) {
     };
   });
 
+  // هزینه‌های جانبی (مانند حمل) به‌عنوان ردیف مجزا اضافه می‌شوند تا
+  // جمع ردیف‌ها با مبلغ قابل پرداخت برابر باشد (الزام سامانه مؤدیان).
+  const extraCostValue = toNumber(calc.extraCost);
+  if (extraCostValue > 0) {
+    const extraRow = {
+      rowId: String(details.length + 1),
+      goodsServiceType: 2, // خدمت
+      commodityCode: '',
+      description: (doc.extraCostLabel || 'هزینه‌های جانبی'),
+      quantity: 1,
+      unitCode: 'C62', // واحد بدون بعد (عدد)
+      unitPriceGross: toRial(extraCostValue),
+      discountAmount: 0,
+      unitPriceNet: toRial(extraCostValue),
+      amountGross: toRial(extraCostValue),
+      amountNet: toRial(extraCostValue),
+      vatRate: 0,
+      amountVat: 0,
+      amountOther: toRial(extraCostValue),
+      amountTotal: toRial(extraCostValue),
+    };
+    details.push(extraRow);
+  }
+
   const buyerType = party.type === 'supplier' ? 'S' : 'C';
   const payload = {
     version: c.version === '3' ? '3' : '2',

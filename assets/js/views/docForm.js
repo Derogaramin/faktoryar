@@ -17,18 +17,24 @@ import { partyBalance } from '../domain/finance.js';
 import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
 import { saveDraft, loadDraft, clearDraft } from '../data/store.js';
+import { acquireLock, releaseLock, isLocked } from '../services/record-lock.js';
+import { isDocumentLocked, lockDocument } from '../domain/doc-lock.js';
+import { createInvoiceWizard } from '../ui/invoice-wizard.js';
 
 const E = escapeHtml;
 
 export default async function docFormView(params = {}) {
   const type = params.type || 'sale';
   const meta = DOC_TYPES[type] || DOC_TYPES.sale;
-  const viewId = params.view || params.edit || params.id || '';
-  const isNew = !viewId || params.new === '1';
+  const editId = params.edit || '';
+  const viewId = params.view || params.id || '';
 
-  if (viewId && !isNew) return renderDetail(viewId, type, meta);
-  const existing = viewId && !isNew ? repo.document(viewId) : null;
-  return renderForm(type, meta, existing, params);
+  // params.edit → حالت ویرایش (renderForm با سند موجود + قفل رکورد)
+  // params.view / params.id → حالت نمایش (renderDetail)
+  // هیچ‌کدام → سند جدید (renderForm با null)
+  if (editId) return renderForm(type, meta, repo.document(editId), params);
+  if (viewId) return renderDetail(viewId, type, meta);
+  return renderForm(type, meta, null, params);
 }
 
 /* ================================================================== */
@@ -40,6 +46,7 @@ async function renderDetail(docId, type, meta) {
   if (!doc) return notFoundPage(type);
   const st = settings();
   const page = h('div.page');
+  const docLocked = isDocumentLocked(docId);
   const { invoiceHTML, printInvoice, exportPDF, preview } = await import('../services/print.js');
   const io = await import('../services/io.js');
 
@@ -53,7 +60,7 @@ async function renderDetail(docId, type, meta) {
     actions: [
       btn('چاپ', { icon: 'print', variant: 'primary', onClick: () => printInvoice(doc.id) }),
       btn('دانلود PDF', { icon: 'download', variant: 'soft', onClick: async () => { await exportPDF(invoiceHTML(doc), `invoice-${doc.docNumber}`); notify.success('فایل PDF ساخته شد'); } }),
-      btn('ویرایش', { icon: 'edit', variant: 'outline', onClick: () => navigate('doc-form', { type: doc.type, edit: doc.id }) }),
+      btn('ویرایش', { icon: 'edit', variant: 'outline', onClick: () => navigate('doc-form', { type: doc.type, edit: doc.id }), disabled: docLocked, title: docLocked ? 'سند قفل شده است' : 'ویرایش' }),
       btn('کپی سند', { icon: 'copy', variant: 'ghost', onClick: () => { const c = duplicateDoc(doc.id); notify.success('کپی شد: ' + c.docNumber); navigate('doc-form', { type: c.type, view: c.id }); } }),
       btn('بازگشت به فهرست', { icon: 'back', variant: 'ghost', onClick: () => navigate(doc.type) }),
     ],
@@ -77,7 +84,7 @@ async function renderDetail(docId, type, meta) {
       onClick: async () => {
         const ok = await confirmDialog({ title: 'تأیید سند', message: 'با تأیید سند، گردش انبار و اثرات مالی ثبت می‌شود.', confirmText: 'تأیید سند' });
         if (!ok) return;
-        try { confirmDoc(doc.id); notify.success('سند تأیید و ثبت شد'); navigate('doc-form', { type: doc.type, view: doc.id }); }
+        try { confirmDoc(doc.id); lockDocument(doc.id); notify.success('سند تأیید و قفل شد'); navigate('doc-form', { type: doc.type, view: doc.id }); }
         catch (e) { notify.error(e.message); }
       },
     }));
@@ -250,6 +257,41 @@ function renderForm(type, meta, existing, params) {
   const partyType = meta.party === 'supplier' ? 'supplier' : 'customer';
   const parties = repo.parties(partyType);
   const warehouses = repo.warehouses();
+
+  // قفل رکورد هنگام ویرایش (جلوگیری از ویرایش هم‌زمان در حالت چندکاربره)
+  let lockHeld = false;
+  let lockRefreshTimer = null;
+  if (existing && existing.id) {
+    if (isLocked('documents', existing.id)) {
+      // سند توسط کاربر دیگری قفل شده — نمایش فقط‌خواندنی
+      page.appendChild(h('div.lock-banner.warn-bar', { html: icon('lock') + ' این سند توسط کاربر دیگری در حال ویرایش است. تغییرات شما ذخیره نخواهد شد.' }));
+    } else {
+      acquireLock('documents', existing.id).then(ok => {
+        if (!ok) {
+          notify.warn('این سند توسط کاربر دیگری در حال ویرایش است.');
+          page.insertBefore(h('div.lock-banner.warn-bar', { html: icon('lock') + ' سند توسط کاربر دیگری قفل شده است.' }), page.firstChild);
+        } else {
+          lockHeld = true;
+          // تمدید قفل هر ۹۰ ثانیه (TTL سرور = ۱۲۰ ثانیه) با re-acquire
+          lockRefreshTimer = setInterval(() => {
+            acquireLock('documents', existing.id).catch(() => {
+              if (lockHeld) { notify.warn('قفل منقضی شد. تغییرات شما ممکن است از دست برود.'); lockHeld = false; }
+            });
+          }, 90 * 1000);
+        }
+      }).catch(() => { /* در حالت محلی، قفل همیشه مجاز است */ });
+    }
+    // آزادسازی قفل هنگام خروج از صفحه
+    const releaseDocLock = () => {
+      if (lockRefreshTimer) { clearInterval(lockRefreshTimer); lockRefreshTimer = null; }
+      if (lockHeld && existing && existing.id) {
+        releaseLock('documents', existing.id);
+        lockHeld = false;
+      }
+    };
+    window.addEventListener('beforeunload', releaseDocLock, { once: true });
+    window.addEventListener('hashchange', releaseDocLock, { once: true });
+  }
 
   const state = {
     id: existing ? existing.id : '',
@@ -1080,7 +1122,16 @@ function renderForm(type, meta, existing, params) {
 /* ---------- ابزارهای فرم ---------- */
 function fieldWrap(label, control, required = false) {
   const f = h('div.field');
-  f.appendChild(h('label', { html: E(label) + (required ? ' <span class="req">*</span>' : '') }));
+  const lblEl = h('label', { html: E(label) + (required ? ' <span class="req">*</span>' : '') });
+  // WCAG 4.1.2: ارتباط label با control از طریق for/id برای select‌ها و input‌ها
+  if (control && typeof control.tagName === 'string' &&
+      (control.tagName === 'SELECT' || control.tagName === 'INPUT' || control.tagName === 'TEXTAREA') &&
+      !control.id && !control.getAttribute('aria-label') && !control.getAttribute('aria-labelledby')) {
+    const uid = 'fw-' + Math.random().toString(36).slice(2, 10);
+    control.id = uid;
+    lblEl.setAttribute('for', uid);
+  }
+  f.appendChild(lblEl);
   f.appendChild(control);
   return f;
 }

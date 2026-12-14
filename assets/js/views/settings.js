@@ -10,6 +10,7 @@ import { applyTheme, ACCENTS, setAccent, setDensity, setFontSize, toggleTheme, c
 import { applySettingsToUI } from '../app.js';
 import { UNITS } from '../data/defaults.js';
 import { compressImage, pickFileBinary } from '../utils/files.js';
+import { uploadCloudBackup, downloadCloudBackup } from '../services/cloud-backup.js';
 
 const E = escapeHtml;
 
@@ -393,23 +394,27 @@ export default async function settingsView(params = {}) {
     /* ---------- پشتیبان ---------- */
     backup() {
       const b = settings().backup;
-      return settingsForm({
-        title: 'پشتیبان‌گیری خودکار',
-        subtitle: 'داده‌ها در حافظه محلی مرورگر نگهداری می‌شوند؛ پشتیبان‌گیری منظم از آن‌ها ضروری است.',
-        columns: 2,
-        fields: [
-          { name: 'autoBackup', label: 'پشتیبان‌گیری خودکار داخلی', type: 'switch', onLabel: 'فعال' },
-          { name: 'autoBackupHours', label: 'فاصله زمانی (ساعت)', type: 'number', localized: false },
-          { name: 'keepCount', label: 'تعداد نسخه نگهداری‌شده', type: 'number', localized: false },
-          { name: 'remindHours', label: 'یادآوری پشتیبان‌گیری (ساعت)', type: 'number', localized: false },
-        ],
-        values: { ...b },
-        onSave: v => {
-          setSettings({ backup: { ...v, autoBackup: !!v.autoBackup, autoBackupHours: toNumber(v.autoBackupHours) || 24, keepCount: toNumber(v.keepCount) || 5, remindHours: toNumber(v.remindHours) || 168 } });
-          log('ویرایش تنظیمات پشتیبان', 'settings', '', '');
-          notify.success('تنظیمات پشتیبان‌گیری ذخیره شد');
-        },
-      });
+      const cloud = settings().cloud || {};
+      return h('div.stack', {}, [
+        settingsForm({
+          title: 'پشتیبان‌گیری خودکار',
+          subtitle: 'داده‌ها در حافظه محلی مرورگر نگهداری می‌شوند؛ پشتیبان‌گیری منظم از آن‌ها ضروری است.',
+          columns: 2,
+          fields: [
+            { name: 'autoBackup', label: 'پشتیبان‌گیری خودکار داخلی', type: 'switch', onLabel: 'فعال' },
+            { name: 'autoBackupHours', label: 'فاصله زمانی (ساعت)', type: 'number', localized: false },
+            { name: 'keepCount', label: 'تعداد نسخه نگهداری‌شده', type: 'number', localized: false },
+            { name: 'remindHours', label: 'یادآوری پشتیبان‌گیری (ساعت)', type: 'number', localized: false },
+          ],
+          values: { ...b },
+          onSave: v => {
+            setSettings({ backup: { ...v, autoBackup: !!v.autoBackup, autoBackupHours: toNumber(v.autoBackupHours) || 24, keepCount: toNumber(v.keepCount) || 5, remindHours: toNumber(v.remindHours) || 168 } });
+            log('ویرایش تنظیمات پشتیبان', 'settings', '', '');
+            notify.success('تنظیمات پشتیبان‌گیری ذخیره شد');
+          },
+        }),
+        renderCloudBackupSection(cloud),
+      ]);
     },
 
     /* ---------- امنیت ---------- */
@@ -450,6 +455,87 @@ export default async function settingsView(params = {}) {
       h('div.sr-body', {}, [h('b', { text: title }), h('small', { text: desc })]),
       h('div.sr-ctrl', {}, [control]),
     ]);
+  }
+
+  /* ---------- پشتیبان‌گیری ابری (S3-compatible با رمزنگاری E2E) ---------- */
+  function renderCloudBackupSection(cloud) {
+    const collect = () => {
+      const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      const getChk = id => { const el = document.getElementById(id); return el ? el.checked : false; };
+      return {
+        endpoint: get('cloud-endpoint'),
+        bucket: get('cloud-bucket'),
+        accessKey: get('cloud-access-key'),
+        secretKey: get('cloud-secret-key'),
+        passphrase: get('cloud-passphrase'),
+        auto: getChk('cloud-auto'),
+      };
+    };
+    const saveCfg = (cfg) => {
+      setSettings({ cloud: cfg });
+      log('ویرایش تنظیمات پشتیبان ابری', 'settings', '', '');
+    };
+    return card('پشتیبان‌گیری ابری', h('div.stack', {}, [
+      h('p.mut', { text: 'پشتیبان رمزنگاری‌شده‌ی end-to-end روی فضای ابری شما (S3-compatible). رمز رمزنگاری هرگز به سرور ارسال نمی‌شود — با PBKDF2 (۱۰۰٬۰۰۰ دور) به کلید AES-GCM تبدیل می‌شود.' }),
+      h('div.field', {}, [
+        h('label', { for: 'cloud-endpoint', text: 'نشانی S3' }),
+        h('input.inp', { id: 'cloud-endpoint', type: 'url', placeholder: 'https://s3.amazonaws.com', value: cloud.endpoint || '', 'aria-label': 'نشانی S3' }),
+      ]),
+      h('div.field', {}, [
+        h('label', { for: 'cloud-bucket', text: 'نام Bucket' }),
+        h('input.inp', { id: 'cloud-bucket', type: 'text', placeholder: 'my-faktoryar-backups', value: cloud.bucket || '', 'aria-label': 'نام Bucket' }),
+      ]),
+      h('div.field', {}, [
+        h('label', { for: 'cloud-access-key', text: 'کلید دسترسی (Access Key)' }),
+        h('input.inp', { id: 'cloud-access-key', type: 'password', value: cloud.accessKey || '', 'aria-label': 'کلید دسترسی' }),
+      ]),
+      h('div.field', {}, [
+        h('label', { for: 'cloud-secret-key', text: 'کلید مخفی (Secret Key)' }),
+        h('input.inp', { id: 'cloud-secret-key', type: 'password', value: cloud.secretKey || '', 'aria-label': 'کلید مخفی' }),
+      ]),
+      h('div.field', {}, [
+        h('label', { for: 'cloud-passphrase', text: 'رمز رمزنگاری (E2E)' }),
+        h('input.inp', { id: 'cloud-passphrase', type: 'password', placeholder: 'رمزی که فقط شما می‌دانید', 'aria-label': 'رمز رمزنگاری' }),
+      ]),
+      h('div.field.row', {}, [
+        h('label.switch', {}, [
+          h('input', { type: 'checkbox', id: 'cloud-auto', checked: cloud.auto || false, 'aria-label': 'پشتیبان خودکار روزانه ابری' }),
+          h('span.slider', {}),
+          h('span.switch-label', { text: 'پشتیبان خودکار روزانه ابری' }),
+        ]),
+      ]),
+      h('div.row.gap', {}, [
+        btn('ذخیره تنظیمات', { size: 'sm', variant: 'primary', onClick: () => { saveCfg(collect()); notify.success('تنظیمات ابری ذخیره شد'); } }),
+        btn('پشتیبان الان', { size: 'sm', variant: 'soft', onClick: async () => {
+          const cfg = collect();
+          if (!cfg.endpoint || !cfg.passphrase) { notify.error('نشانی S3 و رمز رمزنگاری الزامی است'); return; }
+          try {
+            const dbData = query.all ? null : null; // exportAll از io
+            const io = await import('../services/io.js');
+            const data = io.exportAll ? io.exportAll() : null;
+            if (!data) { notify.error('داده‌ای برای پشتیبان نیست'); return; }
+            const r = await uploadCloudBackup(data, cfg.passphrase, cfg.endpoint, cfg.bucket, cfg.accessKey, cfg.secretKey);
+            const newCfg = { ...cfg, lastBackup: new Date().toISOString(), lastSize: r.size };
+            saveCfg(newCfg);
+            notify.success(`پشتیبان آپلود شد (${Math.round(r.size / 1024)}KB)`);
+          } catch (e) { notify.error('خطا: ' + (e.message || e)); }
+        } }),
+        btn('بازیابی از ابر', { size: 'sm', variant: 'ghost', onClick: async () => {
+          const cfg = collect();
+          if (!cfg.endpoint || !cfg.passphrase) { notify.error('نشانی S3 و رمز رمزنگاری الزامی است'); return; }
+          if (!await confirmDialog('بازیابی', 'داده‌ی فعلی با نسخه‌ی ابری جایگزین شود؟ این عمل قابل بازگشت نیست.')) return;
+          try {
+            const url = `${cfg.endpoint}/${cfg.bucket}/faktoryar-backup-latest.enc`;
+            const data = await downloadCloudBackup(url, cfg.passphrase);
+            const io = await import('../services/io.js');
+            if (io.importAll) io.importAll(data);
+            notify.success('بازیابی موفق — صفحه بارگذاری مجدد می‌شود');
+            setTimeout(() => location.reload(), 1500);
+          } catch (e) { notify.error('خطا: ' + (e.message || e)); }
+        } }),
+      ]),
+      cloud.lastBackup ? h('p.hint', { text: `آخرین پشتیبان ابری: ${jFormat(new Date(cloud.lastBackup))} — ${cloud.lastSize ? Math.round(cloud.lastSize / 1024) + 'KB' : ''}` }) : null,
+    ].filter(Boolean)));
   }
 
   render();

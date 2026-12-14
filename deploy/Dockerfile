@@ -1,47 +1,59 @@
 # =====================================================================
-#  فاکتوریار — Dockerfile عملیاتی (Apache + PHP 8.2 + mod_rewrite)
+#  فاکتوریار — Dockerfile عملیاتی (multi-stage, Apache + PHP 8.2)
 # ---------------------------------------------------------------------
-#  این Dockerfile کل برنامه کلاینت (index.html, assets, vendor, sw.js,
-#  manifest.webmanifest) را به‌همراه لایه سرور PHP در یک کانتینر واحد
-#  سرو می‌کند. پایگاه داده MySQL/MariaDB در کانتینر جداگانه اجرا می‌شود
-#  (به docker-compose.yml مراجعه کنید).
+#  رفع V-21: multi-stage build برای کاهش حجم تصویر نهایی.
+#  رفع V-22: non-root USER (www-data) برای کاهش سطح حمله.
+#  رفع V-18: upload_max_filesize = 8M (هماهنگ با MAX_BODY_BYTES و nginx).
 #
 #  ساخت (با build context = ریشه پروژه):
 #     cd /path/to/faktoryar
-#     docker build -f deploy/Dockerfile -t faktoryar:1.4.0 .
+#     docker build -f deploy/Dockerfile -t faktoryar:2.1.0 .
 #
 #  اجرا (برای آزمایش سریع):
-#     docker run --rm -p 8080:80 \
+#     docker run --rm -p 8080:8080 \
 #        -e DB_HOST=host.docker.internal -e DB_USER=faktoryar \
-#        -e DB_PASS=secret faktoryar:1.4.0
+#        -e DB_PASS=secret faktoryar:2.1.0
 #
 #  تصویر پایه: php:8.2-apache (Debian Bookworm) — نسخه رسمی و پایدار
 # =====================================================================
-FROM php:8.2-apache AS base
 
-LABEL org.opencontainers.image.title="faktoryar" \
-      org.opencontainers.image.description="سامانه حسابداری فارسی خرید/فروش/تولید/انبار" \
-      org.opencontainers.image.version="1.4.0" \
-      org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.source="https://github.com/Derogaramin/faktoryar"
+# ─── مرحله ۱: builder (نصب وابستگی‌ها) ───
+FROM php:8.2-apache AS builder
 
-# ---------- ۱) افزونه‌های سیستم و PHP ----------
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libzip-dev libonig-dev libxml2-dev libcurl4-openssl-dev \
-        default-mysql-client curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && docker-php-ext-install \
         pdo_mysql mysqli zip mbstring xml curl opcache bcmath
 
+# ─── مرحله ۲: runtime (تصویر نهایی سبک) ───
+FROM php:8.2-apache AS runtime
+
+LABEL org.opencontainers.image.title="faktoryar" \
+      org.opencontainers.image.description="سامانه حسابداری فارسی خرید/فروش/تولید/انبار" \
+      org.opencontainers.image.version="2.1.0" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/Derogaramin/faktoryar"
+
+# ---------- ۱) افزونه‌های سیستم (فقط runtime) ----------
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        default-mysql-client curl ca-certificates libzip1 libonig5 libxml2 libcurl4 \
+    && rm -rf /var/lib/apt/lists/*
+
+# کپی اکستنشن‌های PHP از مرحله builder
+COPY --from=builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
+COPY --from=builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
+
 # ---------- ۲) ماژول‌های آپاچی موردنیاز ----------
 RUN a2enmod rewrite headers deflate expires
 
-# ---------- ۳) تنظیمات PHP (php.ini) ----------
+# ---------- ۳) تنظیمات PHP (php.ini) — رفع V-18: upload_max_filesize = 8M ----------
 RUN { \
       echo 'memory_limit = 256M'; \
-      echo 'upload_max_filesize = 64M'; \
-      echo 'post_max_size = 64M'; \
+      echo 'upload_max_filesize = 8M'; \
+      echo 'post_max_size = 8M'; \
       echo 'max_execution_time = 300'; \
       echo 'max_input_time = 300'; \
       echo 'default_charset = "UTF-8"'; \
@@ -63,9 +75,7 @@ RUN { \
     } > /usr/local/etc/php/conf.d/faktoryar.ini
 
 # ---------- ۴) کپی کد برنامه ----------
-# Build context باید ریشه‌ی پروژه باشد؛ فایل deploy/.dockerignore فایل‌های
-# غیرضروری (مستندات، tests، node_modules، …) را فیلتر می‌کند.
-COPY . /var/www/html/
+COPY --chown=www-data:www-data . /var/www/html/
 
 # ---------- ۵) نصب اسکریپت ورود و پیکربندی آپاچی ----------
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
@@ -82,9 +92,11 @@ RUN chown -R www-data:www-data /var/www/html \
 
 # ---------- ۷) Healthcheck ----------
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS "http://localhost/server/check.php?health=1" || exit 1
+    CMD curl -fsS "http://localhost:8080/server/check.php?health=1" || exit 1
 
 # ---------- ۸) پورت و دستور آغاز ----------
-EXPOSE 80
+# رفع V-21: non-root USER — apache با www-data اجرا می‌شود
+USER www-data
+EXPOSE 8080
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["apache2-foreground"]

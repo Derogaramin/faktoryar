@@ -12,6 +12,7 @@ import { partyStatement, agingReport, accountsSummary, cashFlow, vatSummary, par
 import { getStock } from '../domain/inventory.js';
 import { exportRowsCSV, exportRowsXML, exportRowsToXLSX } from '../services/io.js';
 import { lineChart, barChart, donutChart, hbarChart } from '../utils/charts.js';
+import { vatReport, quarterlyTransactions } from '../reports/tax-reports.js';
 import { DOC_TYPES, EXPENSE_CATEGORIES } from '../data/defaults.js';
 import { navigate } from '../router.js';
 
@@ -545,6 +546,16 @@ export function vatReportView(params = {}) {
           kpi({ title: 'مالیات خرید (اعتبار)', value: money(v.purchaseVat), sub: `ماخذ: ${money(v.purchaseBase)}`, icon: 'truck', color: 'success' }),
           kpi({ title: 'قابل پرداخت', value: money(v.payable), sub: v.payable > 0 ? 'بدهی به سازمان امور مالیاتی' : 'قابل استرداد', icon: 'wallet', color: v.payable > 0 ? 'warning' : 'info' }),
           kpi({ title: 'نرخ مؤثر', value: percent(v.salesBase ? (v.salesVat / v.salesBase) * 100 : 0, 1), sub: 'میانگین نرخ مالیات فروش', icon: 'percent', color: 'primary' }),
+        ], 4));
+
+        // گزارش تفصیلی مالیات از tax-reports.js (ماژول قبلاً سرگردان)
+        const taxDetail = vatReport({ from: state.from, to: state.to });
+        const quarterly = quarterlyTransactions({ from: state.from, to: state.to });
+        container.appendChild(statGrid([
+          kpi({ title: 'فروش خالص (فاکتورها)', value: money(taxDetail.netSales), sub: `فروش: ${money(taxDetail.totalSales)} — مرجوعی: ${money(taxDetail.totalReturns)}`, icon: 'cart', color: 'primary' }),
+          kpi({ title: 'مالیات کل (صورتحساب)', value: money(taxDetail.totalVat), sub: `${taxDetail.summary.salesCount} فروش، ${taxDetail.summary.returnCount} مرجوعی`, icon: 'percent', color: 'warning' }),
+          kpi({ title: 'معاملات فصلی — فروش', value: money(quarterly.sales.total), sub: `${quarterly.sales.count} سند`, icon: 'cart', color: 'success' }),
+          kpi({ title: 'معاملات فصلی — خرید', value: money(quarterly.purchases.total), sub: `${quarterly.purchases.count} سند`, icon: 'truck', color: 'info' }),
         ], 4));
 
         // تفکیک ماهانه

@@ -167,7 +167,7 @@ export default async function ledgerView(params = {}) {
   function ledger() {
     const gl = GL.generalLedger(state.account, { from: state.from, to: state.to });
     const wrap = h('div.stack');
-    const accSel = h('select.inp', { style: 'max-width:320px' });
+    const accSel = h('select.inp', { style: 'max-width:320px', 'aria-label': 'حساب دفتر کل' });
     GL.coa().forEach(a => {
       const o = h('option', { value: a.code, text: `${a.code} — ${a.name}` });
       if (a.code === state.account) o.selected = true;
@@ -261,7 +261,7 @@ export default async function ledgerView(params = {}) {
     function drawLines() {
       linesWrap.innerHTML = '';
       lines.forEach((ln, i) => {
-        const sel = h('select.inp');
+        const sel = h('select.inp', { 'aria-label': 'حساب سند دستی — ردیف ' + (i + 1) });
         GL.coa().forEach(a => { const o = h('option', { value: a.code, text: `${a.code} — ${a.name}` }); if (a.code === ln.code) o.selected = true; sel.appendChild(o); });
         sel.addEventListener('change', () => { lines[i].code = sel.value; upd(); });
         const dr = h('input.inp', { type: 'text', inputmode: 'decimal', value: ln.debit || '', placeholder: 'بدهکار' });

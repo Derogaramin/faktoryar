@@ -11,6 +11,7 @@ import { DOC_TYPES, PAYMENT_METHODS, MOVEMENT_TYPES } from '../data/defaults.js'
 import { docPayments } from '../domain/documents.js';
 import { barcodeSVG } from '../utils/barcode.js';
 import { variantSuffix, variantPrice, activeVariants, normalizeGallery } from '../domain/variants.js';
+import { loadPdfStack } from '../utils/vendor-loader.js';
 
 const E = escapeHtml;
 
@@ -514,12 +515,22 @@ export function doPrint(html, opts = {}) {
   setTimeout(done, 1200);
 }
 
-/** دانلود PDF با html2canvas + jsPDF */
+/** دانلود PDF با html2canvas + jsPDF (بارگذاری تنبل کتابخانه‌ها) */
 export async function exportPDF(html, filename = 'report', opts = {}) {
+  try {
+    await loadPdfStack();
+  } catch (e) {
+    alert('بارگذاری کتابخانه PDF ناموفق بود. از گزینه «چاپ» و «Save as PDF» استفاده کنید.');
+    return false;
+  }
   if (typeof window.jspdf === 'undefined' || typeof html2canvas === 'undefined') {
     alert('کتابخانه PDF بارگذاری نشده است. از گزینه «چاپ» و «Save as PDF» استفاده کنید.');
     return false;
   }
+  // ابعاد A4 به میلی‌متر
+  const pw = 210, ph = 297;
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const holder = document.createElement('div');
   holder.className = 'pdf-holder';
   holder.innerHTML = html;

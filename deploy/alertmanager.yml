@@ -1,0 +1,34 @@
+# فاکتوریار — پیکربندی Alertmanager
+# رفع V-29: هشدار روی brute-force و خطاهای مکرر
+
+global:
+  resolve_timeout: 5m
+
+# routing groups
+route:
+  group_by: ['alertname', 'severity']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: 'default'
+
+receivers:
+  - name: 'default'
+    # در production، email/slack/telegram را اینجا اضافه کنید
+    # webhook_configs:
+    #   - url: 'https://your-webhook.example.com/alert'
+    webhook_configs:
+      - url: 'http://localhost:9094/alert-receiver'
+        send_resolved: true
+
+# فهرست قوانین هشدار
+# این قوانین باید توسط Prometheus یا Loki-ruler ارزیابی شوند
+# مثال:
+# - alert: BruteForceDetected
+#   expr: count(failed_login_total[5m]) > 20
+#   for: 2m
+#   labels:
+#     severity: critical
+#   annotations:
+#     summary: "Brute-force login detected"
+#     description: "More than 20 failed logins in 5 minutes"

@@ -7,6 +7,7 @@ import { money, toNumber } from '../utils/numbers.js';
 import { jFormat } from '../utils/jalaali.js';
 import { pageHeader, card, toolbar, dataTable, btn, badge, modal, formBuilder, confirmDialog, notify, emptyState, statGrid, kpi, L } from '../ui/components.js';
 import * as MO from '../services/mouodian.js';
+import { exportMouodianCSV, exportMouodianXML } from '../services/mouodian-export.js';
 import { navigate } from '../router.js';
 
 const E = escapeHtml;
@@ -253,6 +254,14 @@ export default async function mouodianView(params = {}) {
           const res = await MO.retryAllPending();
           notify.success(`${L(res.filter(r => r.ok).length)} ارسال موفق از ${L(res.length)}`);
           render();
+        } },
+        { label: 'خروجی CSV', icon: 'download', variant: 'ghost', size: 'sm', onClick: () => {
+          try { exportMouodianCSV({ type: state.status || 'all' }); notify.success('فایل CSV ساخته شد'); }
+          catch (e) { notify.error('خطا: ' + (e.message || e)); }
+        } },
+        { label: 'خروجی XML', icon: 'download', variant: 'ghost', size: 'sm', onClick: () => {
+          try { exportMouodianXML({}); notify.success('فایل XML ساخته شد'); }
+          catch (e) { notify.error('خطا: ' + (e.message || e)); }
         } },
       ] },
     ]));

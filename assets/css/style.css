@@ -44,7 +44,10 @@
   --sidebar-2: #f7f9fd;
   --text: #16202e;
   --text-2: #3d4a5c;
-  --muted: #77839a;
+  /* WCAG 1.4.3: حداقل ۴.۵:۱ برای متن معمولی. #6b7280 روی #fff = ۴.۸۳:۱ (AA) */
+  --muted: #6b7280;
+  --hint: #6b7280;
+  --placeholder: #6b7280;
   --border: #e4e8f1;
   --border-2: #eef1f7;
   --hover: rgba(var(--primary-rgb), .07);
@@ -68,7 +71,10 @@
   --sidebar-2: #0d1117;
   --text: #e8edf6;
   --text-2: #c2cbd9;
-  --muted: #8794a8;
+  /* روی --card #151b24: ۶.۸۱:۱ و روی --bg #0d1117: ۷.۴۵:۱ (AAA) */
+  --muted: #9ca3af;
+  --hint: #9ca3af;
+  --placeholder: #9ca3af;
   --border: #2a3444;
   --border-2: #202938;
   --hover: rgba(var(--primary-rgb), .14);
@@ -500,7 +506,7 @@ table.dt tfoot td.l { text-align: left; }
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   transition: all var(--tr); outline: 0;
 }
-.inp::placeholder { color: var(--muted); opacity: .7; }
+.inp::placeholder { color: var(--muted); opacity: .85; }
 .inp:hover { border-color: color-mix(in srgb, var(--border) 60%, var(--muted)); }
 .inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .inp:disabled, .inp.readonly { background: var(--card-2); color: var(--muted); cursor: not-allowed; }
@@ -1471,3 +1477,16 @@ td .btn-icon, th .btn-icon { min-height: 44px; min-width: 44px; }
   .data-table th, .data-table td { padding: 10px 12px; }
   .modal { padding: 16px; }
 }
+
+/* ---------- ویزارد چندمرحله‌ای (invoice-wizard) ---------- */
+.wizard { display: flex; flex-direction: column; gap: 18px; }
+.wizard-steps { display: flex; gap: 0; align-items: stretch; background: var(--card-2); border-radius: var(--radius-sm); padding: 6px; }
+.wizard-step { flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 7px; color: var(--muted); font-size: .86rem; transition: all var(--tr); }
+.wizard-step.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.wizard-step.done { color: var(--success); }
+.wizard-step .step-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--border); color: var(--text); font-size: .8rem; font-weight: 700; }
+.wizard-step.active .step-num { background: var(--primary); color: #fff; }
+.wizard-step.done .step-num { background: var(--success); color: #fff; }
+.wizard-content { min-height: 200px; }
+.wizard-nav { display: flex; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border-2); }
+.lock-banner.warn-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius-sm); color: var(--text); font-size: .9rem; margin-bottom: 14px; }

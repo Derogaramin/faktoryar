@@ -17,6 +17,8 @@ import { initAuth, canRoute, currentUser, showUserMenu } from './ui/auth.js';
 import { initHardware } from './services/hardwareBus.js';
 import { initMobileMenu } from './ui/mobile-menu.js';
 import { showNotification } from './ui/notifications.js';
+import { isLegacyEncoded, migrateSecret } from './utils/secret.js';
+import { migrateLargeCollections } from './data/indexeddb.js';
 
 /* ---------- ویوها (بارگذاری تنبل برای سرعت) ---------- */
 const V = {
@@ -166,6 +168,7 @@ async function boot() {
   bindShortcuts();
   bindDataEvents();
   initAuth();
+  initHoverPrefetch();
 
   // راه‌اندازی سخت‌افزار (بارکدخوان کیبوردی سراسری)
   initHardware();
@@ -184,6 +187,10 @@ async function boot() {
   }
 
   if (syncState().enabled && syncState().autoSync) startAutoSync();
+  initCloudBackupCron();
+  migrateLegacySecrets();
+  initSentry();
+  initIndexedDBMigration();
 
   // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
   // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
@@ -259,6 +266,159 @@ function bindShortcuts() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
   const quick = ['dashboard', 'sale', 'purchase', 'inventory', 'finance', 'report-pnl', 'settings', 'data', 'guide'];
   keys.forEach((k, i) => onKey('alt+' + k, () => navigate(quick[i]), { allowInInput: true }));
+}
+
+/* ---------- پیش‌بارگذاری ماژول‌ها هنگام hover ---------- */
+const prefetched = new Set();
+function prefetchView(viewKey) {
+  const loader = V[viewKey];
+  if (!loader || prefetched.has(viewKey)) return;
+  prefetched.add(viewKey);
+  // Trigger the dynamic import so the module is cached before navigation
+  loader().catch(() => { prefetched.delete(viewKey); });
+}
+function initHoverPrefetch() {
+  // روی hover/focus لینک‌های ناوبری، ماژول نما را پیش‌بارگذاری کن
+  document.addEventListener('mouseover', (e) => {
+    const link = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!link) return;
+    const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
+    if (V[key]) prefetchView(key);
+  }, { passive: true });
+  document.addEventListener('focusin', (e) => {
+    const link = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!link) return;
+    const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
+    if (V[key]) prefetchView(key);
+  }, { passive: true });
+}
+
+/* ---------- مهاجرت اختیاری به IndexedDB برای داده‌های بزرگ ---------- */
+async function initIndexedDBMigration() {
+  // اگر تنظیم useIndexedDB فعال باشد و داده‌های بزرگی داریم، مهاجرت می‌دهد.
+  // این مهاجرت اختیاری است و در صورت شکست، داده‌های localStorage حفظ می‌شوند.
+  try {
+    const st = settings();
+    if (!(st.indexeddb || {}).enabled) return;
+    const result = await migrateLargeCollections();
+    if (result && result.migrated) {
+      log('مهاجرت به IndexedDB', 'data', '', result.migrated + ' رکورد');
+    }
+  } catch (e) {
+    console.warn('[indexeddb] مهاجرت ناموفق:', e.message);
+  }
+}
+
+/* ---------- Sentry: خطاهای سمت کلاینت ---------- */
+let sentryLoaded = false;
+async function initSentry() {
+  // Sentry فقط در محیط عملیاتی و اگر DSN تنظیم شده باشد فعال می‌شود.
+  // DSN از localStorage (fk_settings.sentryDsn) خوانده می‌شود.
+  try {
+    const st = settings();
+    const dsn = (st.sentry || {}).dsn;
+    if (!dsn || location.hostname.includes('localhost') || location.protocol === 'file:') return;
+    // dynamic import — Sentry فقط هنگام نیاز بارگذاری می‌شود
+    const Sentry = await import('https://browser.sentry-cdn.com/7.100.0/build/esm/index.js').catch(() => null);
+    if (!Sentry || !Sentry.init) return;
+    Sentry.init({
+      dsn,
+      release: 'faktoryar@' + APP_VERSION,
+      environment: 'production',
+      tracesSampleRate: 0.1,
+      replaysSessionSampleRate: 0.01,
+      replaysOnErrorSampleRate: 1.0,
+    });
+    sentryLoaded = true;
+    // global error handler
+    window.addEventListener('error', (e) => {
+      if (sentryLoaded && e.error) Sentry.captureException(e.error);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      if (sentryLoaded && e.reason) Sentry.captureException(e.reason);
+    });
+    log('Sentry فعال شد', 'monitoring', '', dsn.slice(0, 20) + '...');
+  } catch (e) {
+    console.warn('[sentry] فعال‌سازی ناموفق:', e.message);
+  }
+}
+
+/** گزارش خطا به Sentry (اگر فعال باشد) یا console */
+export function reportError(error, context = {}) {
+  if (sentryLoaded && window.Sentry) {
+    try { window.Sentry.captureException(error, { extra: context }); } catch {}
+  }
+  console.error('[error]', error, context);
+}
+
+/** گزارش اطلاعات به Sentry */
+export function reportInfo(message, data = {}) {
+  if (sentryLoaded && window.Sentry) {
+    try { window.Sentry.captureMessage(message, 'info', { extra: data }); } catch {}
+  } else {
+    console.info('[info]', message, data);
+  }
+}
+
+/* ---------- مهاجرت اسرار قدیمی XOR به WebCrypto AES-GCM ---------- */
+async function migrateLegacySecrets() {
+  try {
+    const st = settings();
+    const deviceId = (st.server || {}).deviceId || 'local';
+    let migrated = 0;
+    // مهاجرت رمز سرور
+    if (st.server && st.server.passwordEnc && isLegacyEncoded(st.server.passwordEnc)) {
+      try {
+        st.server.passwordEnc = await migrateSecret(st.server.passwordEnc, deviceId);
+        migrated++;
+      } catch (e) { console.warn('[migrate] رمز سرور مهاجرت نشد:', e.message); }
+    }
+    // مهاجرت کلید/رمز SMS
+    if (st.sms) {
+      if (st.sms.apiKeyEnc && isLegacyEncoded(st.sms.apiKeyEnc)) {
+        try { st.sms.apiKeyEnc = await migrateSecret(st.sms.apiKeyEnc, deviceId); migrated++; } catch (e) { /* best-effort */ }
+      }
+      if (st.sms.passwordEnc && isLegacyEncoded(st.sms.passwordEnc)) {
+        try { st.sms.passwordEnc = await migrateSecret(st.sms.passwordEnc, deviceId); migrated++; } catch (e) { /* best-effort */ }
+      }
+    }
+    if (migrated > 0) {
+      setSettings({ server: st.server, sms: st.sms });
+      log('مهاجرت اسرار قدیمی به WebCrypto', 'security', '', migrated + ' راز');
+    }
+  } catch (e) {
+    console.warn('[migrate] مهاجرت اسرار ناموفق:', e.message);
+  }
+}
+
+/* ---------- پشتیبان خودکار ابری (cron) ---------- */
+function initCloudBackupCron() {
+  // بررسی هر ساعت؛ اگر پشتیبان خودکار ابری فعال باشد و بیش از ۲۴ ساعت از
+  // آخرین پشتیبان بگذرد، پشتیبان جدید آپلود می‌کند.
+  const CLOUD_BACKUP_INTERVAL = 24 * 60 * 60 * 1000; // ۲۴ ساعت
+  const CHECK_INTERVAL = 60 * 60 * 1000; // بررسی هر ساعت
+
+  setInterval(async () => {
+    const st = settings();
+    const cloud = st.cloud || {};
+    if (!cloud.auto || !cloud.endpoint || !cloud.passphrase) return;
+
+    const lastBackup = cloud.lastBackup ? new Date(cloud.lastBackup) : null;
+    if (lastBackup && Date.now() - lastBackup.getTime() < CLOUD_BACKUP_INTERVAL) return;
+
+    try {
+      const { uploadCloudBackup } = await import('./services/cloud-backup.js');
+      const io = await import('./services/io.js');
+      const data = io.exportAll ? io.exportAll() : null;
+      if (!data) return;
+      const r = await uploadCloudBackup(data, cloud.passphrase, cloud.endpoint, cloud.bucket, cloud.accessKey, cloud.secretKey);
+      setSettings({ cloud: { ...cloud, lastBackup: new Date().toISOString(), lastSize: r.size } });
+      log('پشتیبان خودکار ابری موفق', 'backup', '', r.size + 'B');
+    } catch (e) {
+      console.error('[cloud-backup] خطا در پشتیبان خودکار:', e);
+      log('خطا در پشتیبان خودکار ابری', 'backup', '', e.message || String(e));
+    }
+  }, CHECK_INTERVAL);
 }
 
 /* ---------- رویدادهای داده ---------- */

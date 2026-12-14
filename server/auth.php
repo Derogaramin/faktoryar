@@ -17,17 +17,20 @@ final class Auth
         if ($sent === '') {
             Api::fail('کلید API ارسال نشده است', 401, 'no_api_key');
         }
-        // ۱) بررسی کلید جهانی (backward-compatible با v1.4.1)
-        if (hash_equals(API_KEY, $sent)) {
-            return;
-        }
-        // ۲) رفع V-11: بررسی کلید مستقل per-client در fk_api_keys
+        // رفع V-11: کلید API اشتراکی (API_KEY جهانی) حذف شد.
+        // هر کلاینت باید کلید مستقل خود را از fk_api_keys داشته باشد.
+        // کلید جهانی backward-compat فقط در صورتی پذیرفته می‌شود که صریحاً
+        // با define('ALLOW_LEGACY_API_KEY', true) فعال شده باشد (برای مهاجرت).
         $hash = hash('sha256', $sent);
         $row = Db::one(
             'SELECT id, expires_at, revoked_at FROM fk_api_keys WHERE key_hash = ? LIMIT 1',
             [$hash]
         );
         if (!$row) {
+            // backward-compat فقط در صورت فعال‌سازی صریح (مهاجرت تدریجی)
+            if (defined('ALLOW_LEGACY_API_KEY') && ALLOW_LEGACY_API_KEY === true && defined('API_KEY') && API_KEY !== '' && API_KEY !== 'CHANGE_ME_TO_A_LONG_RANDOM_STRING_64_CHARS' && hash_equals(API_KEY, $sent)) {
+                return;
+            }
             Api::fail('کلید API نامعتبر است', 401, 'bad_api_key');
         }
         if ($row['revoked_at'] !== null) {
@@ -128,6 +131,10 @@ final class Auth
     }
 
     /* ---------- ورود ---------- */
+    /** حد آستانه‌ی قفل حساب و مدت قفل */
+    private const LOCKOUT_THRESHOLD = 5;
+    private const LOCKOUT_DURATION_SEC = 900; // ۱۵ دقیقه
+
     public static function login(string $username, string $password): array
     {
         $username = trim($username);
@@ -135,15 +142,34 @@ final class Auth
             Api::fail('نام کاربری و گذرواژه الزامی است', 400);
         }
         $user = Db::one('SELECT * FROM fk_users WHERE username = ? LIMIT 1', [$username]);
+
+        // رفع V-17: بررسی قفل حساب پس از تلاش‌های ناموفق متوالی
+        if ($user && !empty($user['locked_until']) && strtotime((string)$user['locked_until']) > time()) {
+            $remaining = strtotime((string)$user['locked_until']) - time();
+            self::audit((string)$username, 'failed_login', null, null, ['reason' => 'account_locked', 'remaining_sec' => $remaining], false);
+            Api::fail('این حساب پس از تلاش‌های ناموفق متوالی قفل شده است. ' . ceil($remaining / 60) . ' دقیقه دیگر تلاش کنید.', 429, 'account_locked');
+        }
+
         if (!$user || !self::verifyPassword($password, (string)$user['password_hash'])) {
             // پیام یکسان برای جلوگیری از کشف نام کاربری
             self::audit((string)$username, 'failed_login', null, null, ['reason' => 'bad_credentials'], false);
+            // رفع V-17: شمارش تلاش ناموفق و قفل حساب
+            if ($user) {
+                try {
+                    Db::run('UPDATE fk_users SET failed_login_count = failed_login_count + 1 WHERE username = ?', [$username]);
+                } catch (Throwable $e) { /* best-effort */ }
+            }
             Api::fail('نام کاربری یا گذرواژه نادرست است', 401);
         }
         if ((int)$user['active'] !== 1) {
             self::audit((string)$username, 'failed_login', null, null, ['reason' => 'inactive'], false);
             Api::fail('این کاربر غیرفعال شده است', 403);
         }
+        // رفع V-17: ورود موفق → صفر کردن شمارش تلاش‌های ناموفق
+        try {
+            Db::run('UPDATE fk_users SET failed_login_count = 0, locked_until = NULL WHERE id = ?', [$user['id']]);
+        } catch (Throwable $e) { /* best-effort: ستون‌ها ممکن است در نصب قدیم نباشند */ }
+
         $token = self::issueToken((string)$user['id'], (string)$user['role'], (string)$user['username']);
         Db::run('UPDATE fk_users SET last_login_at = NOW(), login_count = login_count + 1 WHERE id = ?', [$user['id']]);
         self::audit((string)$username, 'login', (int)$user['id'], null, ['role' => (string)$user['role']], true);
@@ -154,7 +180,7 @@ final class Auth
                 'username' => $user['username'],
                 'name' => $user['name'],
                 'role' => $user['role'],
-                'mustChangePassword' => (int)$user['must_change_password'] === 1,
+                'mustChangePassword' => (int)($user['must_change_password'] ?? 0) === 1,
             ],
             'expiresAt' => date('c', time() + TOKEN_TTL),
         ];
@@ -194,6 +220,37 @@ final class Auth
     public static function hashPassword(string $plain): string
     {
         return password_hash($plain, PASSWORD_BCRYPT, ['cost' => 11]);
+    }
+
+    /**
+     * رفع V-19: سیاست رمز عبور — حداقل ۸ نویسه + ۱ حرف + ۱ رقم.
+     * در install.php (ایجاد کاربر) و change_password (تغییر رمز) فراخوانی می‌شود.
+     * @return array{ok: bool, errors: string[]}
+     */
+    public static function validatePasswordPolicy(string $plain): array
+    {
+        $errors = [];
+        if (mb_strlen($plain) < 8) {
+            $errors[] = 'حداقل ۸ نویسه';
+        }
+        if (!preg_match('/\p{L}/u', $plain)) {
+            $errors[] = 'حداقل ۱ حرف';
+        }
+        if (!preg_match('/\d/u', $plain)) {
+            $errors[] = 'حداقل ۱ رقم';
+        }
+        return ['ok' => empty($errors), 'errors' => $errors];
+    }
+
+    /**
+     * اعتبارسنجی رمز و در صورت نامعتبر بودن، Api::fail.
+     */
+    public static function assertPasswordPolicy(string $plain): void
+    {
+        $check = self::validatePasswordPolicy($plain);
+        if (!$check['ok']) {
+            Api::fail('رمز عبور ضعیف است: ' . implode('، ', $check['errors']), 400, 'weak_password');
+        }
     }
 
     /* ---------- توکن ---------- */

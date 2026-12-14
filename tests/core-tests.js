@@ -705,7 +705,10 @@ export async function runAll(onProgress) {
   section('سامانه مؤدیان (پیام، اعتبارسنجی، صف ارسال)');
   onProgress && onProgress(group);
   {
-    const doc = db.query.all('documents').find(d => d.type === 'sale' && d.status === 'confirmed');
+    // برای assertions اصلی، سند فروش تأییدشده‌ی بدون هزینه‌ی جانبی انتخاب می‌شود
+    // تا عدد ردیف‌ها با تعداد اقلام برابر باشد. سپس سند با extraCost جداگانه آزمون می‌شود.
+    const allConfirmedSales = db.query.all('documents').filter(d => d.type === 'sale' && d.status === 'confirmed');
+    const doc = allConfirmedSales.find(d => N.toNumber(d.calc && d.calc.extraCost) === 0) || allConfirmedSales[0];
     const payload = MO.buildPayload(doc);
     eq('نوع صورتحساب فروش', payload.invoiceType, 1);
     eq('تعداد ردیف‌های پیام', payload.details.length, doc.items.length);
@@ -715,6 +718,16 @@ export async function runAll(onProgress) {
     ok('شناسه یکتا در پیام', payload.invoiceReferenceId === doc.taxUid);
     eq('جمع ردیف‌ها = جمع کل', payload.details.reduce((a, d) => a + d.amountTotal, 0), payload.totals.amountPayable, 20);
     ok('کد واحد نگاشت شده', payload.details.every(d => !!d.unitCode));
+
+    // سند با هزینه‌ی جانبی: باید ردیف اضافی داشته باشد و جمع همچنان برابر باشد
+    const docWithExtra = allConfirmedSales.find(d => N.toNumber(d.calc && d.calc.extraCost) > 0);
+    if (docWithExtra) {
+      const p2 = MO.buildPayload(docWithExtra);
+      eq('سند با هزینه جانبی: تعداد ردیف‌ها = اقلام + ۱', p2.details.length, docWithExtra.items.length + 1);
+      eq('سند با هزینه جانبی: جمع ردیف‌ها = مبلغ قابل پرداخت', p2.details.reduce((a, d) => a + d.amountTotal, 0), p2.totals.amountPayable, 20);
+      ok('سند با هزینه جانبی: ردیف اضافی amountOther دارد', p2.details.some(d => N.toNumber(d.amountOther) > 0));
+    }
+
 
     const v0 = MO.validate(doc);
     ok('اعتبارسنجی سند سالم بدون خطا', v0.ok, v0.errors.join('|'));

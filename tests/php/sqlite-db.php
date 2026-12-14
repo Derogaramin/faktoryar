@@ -49,7 +49,9 @@ final class Db
         $p->exec('CREATE TABLE IF NOT EXISTS fk_users (
             id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT "",
             password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT "viewer", email TEXT,
-            active INTEGER NOT NULL DEFAULT 1, last_login_at TEXT, login_count INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1, must_change_password INTEGER NOT NULL DEFAULT 0,
+            last_login_at TEXT, login_count INTEGER NOT NULL DEFAULT 0,
+            failed_login_count INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
             created_at TEXT, updated_at TEXT)');
         $p->exec('CREATE TABLE IF NOT EXISTS fk_tokens (
             id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL,
@@ -61,6 +63,19 @@ final class Db
             id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL DEFAULT "unknown", note TEXT,
             payload BLOB NOT NULL, size_bytes INTEGER NOT NULL DEFAULT 0, compressed INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL)');
+        // رفع V-11/V-16: جداول امنیتی برای integration test
+        $p->exec('CREATE TABLE IF NOT EXISTS fk_api_keys (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, key_hash TEXT UNIQUE NOT NULL, key_prefix TEXT,
+            label TEXT, device_id TEXT, user_id INTEGER, expires_at TEXT, revoked_at TEXT,
+            last_used_at TEXT, last_ip TEXT, use_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+        $p->exec('CREATE TABLE IF NOT EXISTS fk_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            user_id INTEGER, username TEXT, device_id TEXT, ip TEXT,
+            action TEXT NOT NULL, entity TEXT, detail TEXT, ok INTEGER NOT NULL DEFAULT 1)');
+        $p->exec('CREATE TABLE IF NOT EXISTS fk_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL DEFAULT "global",
+            key_name TEXT NOT NULL, value TEXT, updated_by INTEGER,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(scope, key_name))');
 
         // کاربران آزمون (اگر نبودند)
         $st = $p->prepare('SELECT COUNT(*) AS c FROM fk_users');
