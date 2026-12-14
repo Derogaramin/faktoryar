@@ -172,10 +172,15 @@ elseif ($step === 'apply' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->exec("USE `$dbName`");
 
             // کاربر مدیر — رفع V-03: رمز از کاربر گرفته می‌شود، نه مقدار سخت‌کدشده.
+            // رفع V-19: سیاست رمز عبور سمت سرور (حداقل ۸ نویسه + ۱ حرف + ۱ رقم)
             $adminUser = $post['admin_user'] ?? 'admin';
             $adminPass = $post['admin_pass'] ?? '';
-            if (strlen($adminPass) < 8) {
-                throw new RuntimeException('گذرواژه مدیر باید حداقل ۸ نویسه باشد.');
+            $pwErrors = [];
+            if (mb_strlen($adminPass) < 8) $pwErrors[] = 'حداقل ۸ نویسه';
+            if (!preg_match('/\p{L}/u', $adminPass)) $pwErrors[] = 'حداقل ۱ حرف';
+            if (!preg_match('/\d/u', $adminPass)) $pwErrors[] = 'حداقل ۱ رقم';
+            if (!empty($pwErrors)) {
+                throw new RuntimeException('گذرواژه مدیر ضعیف است: ' . implode('، ', $pwErrors));
             }
             $hash = password_hash($adminPass, PASSWORD_BCRYPT, ['cost' => 11]);
             $st = $pdo->prepare('SELECT id FROM fk_users WHERE username = ? LIMIT 1');

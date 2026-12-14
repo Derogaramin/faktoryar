@@ -222,6 +222,37 @@ final class Auth
         return password_hash($plain, PASSWORD_BCRYPT, ['cost' => 11]);
     }
 
+    /**
+     * رفع V-19: سیاست رمز عبور — حداقل ۸ نویسه + ۱ حرف + ۱ رقم.
+     * در install.php (ایجاد کاربر) و change_password (تغییر رمز) فراخوانی می‌شود.
+     * @return array{ok: bool, errors: string[]}
+     */
+    public static function validatePasswordPolicy(string $plain): array
+    {
+        $errors = [];
+        if (mb_strlen($plain) < 8) {
+            $errors[] = 'حداقل ۸ نویسه';
+        }
+        if (!preg_match('/\p{L}/u', $plain)) {
+            $errors[] = 'حداقل ۱ حرف';
+        }
+        if (!preg_match('/\d/u', $plain)) {
+            $errors[] = 'حداقل ۱ رقم';
+        }
+        return ['ok' => empty($errors), 'errors' => $errors];
+    }
+
+    /**
+     * اعتبارسنجی رمز و در صورت نامعتبر بودن، Api::fail.
+     */
+    public static function assertPasswordPolicy(string $plain): void
+    {
+        $check = self::validatePasswordPolicy($plain);
+        if (!$check['ok']) {
+            Api::fail('رمز عبور ضعیف است: ' . implode('، ', $check['errors']), 400, 'weak_password');
+        }
+    }
+
     /* ---------- توکن ---------- */
     private static function issueToken(string $userId, string $role, string $username): string
     {

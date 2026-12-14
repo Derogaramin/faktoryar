@@ -128,30 +128,6 @@
 <div id="app" aria-hidden="false"></div>
 
 <script type="module" src="assets/js/app.js"></script>
-
-<script>
-/* ثبت Service Worker فقط روی http(s) — در file:// کار نمی‌کند */
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js', { scope: './' })
-      .then(function (reg) {
-        reg.addEventListener('updatefound', function () {
-          var w = reg.installing;
-          if (!w) return;
-          w.addEventListener('statechange', function () {
-            if (w.state === 'installed' && navigator.serviceWorker.controller) {
-              var el = document.createElement('div');
-              el.className = 'sw-update';
-              el.innerHTML = '<span>نسخه جدید فاکتوریار آماده است.</span>' +
-                '<button type="button" onclick="location.reload()">بارگذاری مجدد</button>';
-              document.body.appendChild(el);
-            }
-          });
-        });
-      })
-      .catch(function (e) { console.warn('ثبت Service Worker ناموفق بود:', e); });
-  });
-}
-</script>
+<script type="module" src="assets/js/sw-register.js"></script>
 </body>
 </html>

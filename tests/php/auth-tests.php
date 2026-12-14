@@ -177,6 +177,18 @@ $r = Auth::login('lockme', 'Correct@1404');
 ok('پس از انقضای قفل، ورود موفق', !empty($r['token']));
 ok('ورود موفق failed_login_count را صفر کرد', (Db::$users['lockme']['failed_login_count'] ?? -1) === 0);
 
+/* ----- رفع V-19: سیاست رمز عبور ----- */
+sec('سیاست رمز عبور (password policy)');
+$weak1 = Auth::validatePasswordPolicy('short');
+ok('رمز کوتاه رد می‌شود', !$weak1['ok'] && in_array('حداقل ۸ نویسه', $weak1['errors'], true));
+$weak2 = Auth::validatePasswordPolicy('12345678');
+ok('رمز بدون حرف رد می‌شود', !$weak2['ok'] && in_array('حداقل ۱ حرف', $weak2['errors'], true));
+$weak3 = Auth::validatePasswordPolicy('abcdefgh');
+ok('رمز بدون رقم رد می‌شود', !$weak3['ok'] && in_array('حداقل ۱ رقم', $weak3['errors'], true));
+$strong = Auth::validatePasswordPolicy('Admin@1404');
+ok('رمز قوی قبول می‌شود', $strong['ok']);
+failsWith('assertPasswordPolicy با رمز ضعیف → ۴۰۰', fn() => Auth::assertPasswordPolicy('short'), 'weak_password', 400);
+
 /* ================= ۳. وضعیت توکن ================= */
 sec('وضعیت توکن (inspectToken)');
 

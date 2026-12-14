@@ -89,8 +89,10 @@ DirectoryIndex api.php index.php
 # هدرهای امنیتی (CSP, XSS Protection, etc.)
 # ---------------------------------------------------------------------
 <IfModule mod_headers.c>
-    # Content Security Policy — اجازه فقط به منابع لوکال و inline
-    Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    # Content Security Policy — رفع V-20: حذف 'unsafe-inline' و 'unsafe-eval' از script-src
+    # inline scriptها به فایل‌های external منتقل شدند (sw-register.js).
+    # style-src همچنان 'unsafe-inline' دارد چون styleهای داینامیک (CSS variables) نیاز است.
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'"
     # X-Frame-Options — جلوگیری از clickjacking
     Header always set X-Frame-Options "SAMEORIGIN"
     # X-Content-Type-Options — جلوگیری از MIME sniffing
