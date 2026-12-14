@@ -118,9 +118,16 @@ resetServer();
 ok('بدون هیچ منبعی، توکن خالی است', Auth::bearerToken() === '');
 failsWith('checkApiKey بدون کلید → no_api_key', fn() => Auth::checkApiKey(), 'no_api_key', 401);
 
+// V-11: کلید API اشتراکی حذف شد — فقط کلیدهای fk_api_keys معتبرند
 resetServer(['X-API-Key' => API_KEY]);
-try { Auth::checkApiKey(); ok('checkApiKey با کلید درست موفق است', true); }
-catch (Throwable $e) { ok('checkApiKey با کلید درست موفق است', false, $e->getMessage()); }
+failsWith('checkApiKey با کلید جهانی (منسوخ) → bad_api_key', fn() => Auth::checkApiKey(), 'bad_api_key', 401);
+
+// کلید مستقل per-client
+$validKey = 'fk_live_' . str_repeat('a1', 24);
+resetServer(['X-API-Key' => $validKey]);
+Db::addApiKey($validKey, 'کلاینت آزمون'); // بعد از resetServer چون reset() apiKeys را پاک می‌کند
+try { Auth::checkApiKey(); ok('checkApiKey با کلید fk_api_keys موفق است', true); }
+catch (Throwable $e) { ok('checkApiKey با کلید fk_api_keys موفق است', false, $e->getMessage()); }
 
 resetServer(['X-API-Key' => 'WRONG_KEY']);
 failsWith('checkApiKey با کلید نادرست → bad_api_key', fn() => Auth::checkApiKey(), 'bad_api_key', 401);

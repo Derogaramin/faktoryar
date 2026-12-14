@@ -27,6 +27,8 @@ final class Db
     /** @var array<string,array<string,array>> */
     public static array $users = [];
     public static array $tokens = [];
+    public static array $apiKeys = [];
+    public static array $auditLog = [];
     public static int $now = 0;
     public static array $log = [];
 
@@ -34,6 +36,8 @@ final class Db
     {
         self::$users = [];
         self::$tokens = [];
+        self::$apiKeys = [];
+        self::$auditLog = [];
         self::$now = time();
         self::$log = [];
     }
@@ -47,8 +51,29 @@ final class Db
             'password_hash' => password_hash($pass, PASSWORD_BCRYPT, ['cost' => 4]),
             'role' => $role,
             'active' => $active,
+            'must_change_password' => 0,
             'last_login_at' => null,
             'login_count' => 0,
+            'failed_login_count' => 0,
+            'locked_until' => null,
+        ];
+    }
+
+    /** افزودن کلید API ساختگی برای آزمون‌های V-11 */
+    public static function addApiKey(string $plainKey, string $label = 'test', ?int $userId = null, ?string $expiresAt = null): void
+    {
+        $hash = hash('sha256', $plainKey);
+        self::$apiKeys[$hash] = [
+            'id' => count(self::$apiKeys) + 1,
+            'key_hash' => $hash,
+            'key_prefix' => substr($plainKey, 0, 12),
+            'label' => $label,
+            'user_id' => $userId,
+            'expires_at' => $expiresAt,
+            'revoked_at' => null,
+            'last_used_at' => null,
+            'last_ip' => null,
+            'use_count' => 0,
         ];
     }
 
@@ -66,6 +91,24 @@ final class Db
         if (str_starts_with($s, 'UPDATE fk_users SET last_login_at')) {
             foreach (self::$users as &$u) {
                 if ((string)$u['id'] === (string)$params[0]) { $u['last_login_at'] = date('Y-m-d H:i:s', self::$now); $u['login_count']++; }
+            }
+            return new FakeStatement([], 1);
+        }
+        // account lockout: به‌روزرسانی failed_login_count و locked_until
+        if (str_starts_with($s, 'UPDATE fk_users SET failed_login_count = failed_login_count + 1')) {
+            foreach (self::$users as &$u) {
+                if ($u['username'] === ($params[0] ?? '')) {
+                    $u['failed_login_count'] = ($u['failed_login_count'] ?? 0) + 1;
+                    if (($u['failed_login_count'] ?? 0) >= 5) {
+                        $u['locked_until'] = date('Y-m-d H:i:s', self::$now + 900);
+                    }
+                }
+            }
+            return new FakeStatement([], 1);
+        }
+        if (str_starts_with($s, 'UPDATE fk_users SET failed_login_count = 0, locked_until = NULL')) {
+            foreach (self::$users as &$u) {
+                if ((string)$u['id'] === (string)$params[0]) { $u['failed_login_count'] = 0; $u['locked_until'] = null; }
             }
             return new FakeStatement([], 1);
         }
@@ -95,6 +138,29 @@ final class Db
         if (str_starts_with($s, 'UPDATE fk_tokens SET revoked_at = NOW() WHERE token_hash = ?')) {
             if (isset(self::$tokens[$params[0]])) { self::$tokens[$params[0]]['revoked_at'] = date('Y-m-d H:i:s', self::$now); return new FakeStatement([], 1); }
             return new FakeStatement([], 0);
+        }
+        // V-11: fk_api_keys
+        if (str_starts_with($s, 'SELECT id, expires_at, revoked_at FROM fk_api_keys WHERE key_hash = ?')) {
+            $k = self::$apiKeys[$params[0] ?? ''] ?? null;
+            return new FakeStatement($k ? [['id' => $k['id'], 'expires_at' => $k['expires_at'], 'revoked_at' => $k['revoked_at']]] : []);
+        }
+        if (str_starts_with($s, 'UPDATE fk_api_keys SET last_used_at')) {
+            $k = self::$apiKeys[hash('sha256', '')] ?? null;
+            foreach (self::$apiKeys as &$ak) {
+                if ((string)$ak['id'] === (string)$params[1]) { $ak['last_used_at'] = date('Y-m-d H:i:s', self::$now); $ak['last_ip'] = $params[0] ?? null; $ak['use_count']++; }
+            }
+            return new FakeStatement([], 1);
+        }
+        // V-16: fk_audit_log — در آزمون فقط لاگ می‌شود، خطا داده نمی‌شود
+        if (str_starts_with($s, 'INSERT INTO fk_audit_log')) {
+            self::$auditLog[] = [
+                'user_id' => $params[0] ?? null,
+                'username' => $params[1] ?? '',
+                'action' => $params[4] ?? '',
+                'entity' => $params[5] ?? null,
+                'ok' => $params[7] ?? 1,
+            ];
+            return new FakeStatement([], 1);
         }
         throw new RuntimeException('پرس‌وجوی پشتیبانی‌نشده در آزمون: ' . $s);
     }

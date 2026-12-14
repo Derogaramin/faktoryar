@@ -17,17 +17,20 @@ final class Auth
         if ($sent === '') {
             Api::fail('کلید API ارسال نشده است', 401, 'no_api_key');
         }
-        // ۱) بررسی کلید جهانی (backward-compatible با v1.4.1)
-        if (hash_equals(API_KEY, $sent)) {
-            return;
-        }
-        // ۲) رفع V-11: بررسی کلید مستقل per-client در fk_api_keys
+        // رفع V-11: کلید API اشتراکی (API_KEY جهانی) حذف شد.
+        // هر کلاینت باید کلید مستقل خود را از fk_api_keys داشته باشد.
+        // کلید جهانی backward-compat فقط در صورتی پذیرفته می‌شود که صریحاً
+        // با define('ALLOW_LEGACY_API_KEY', true) فعال شده باشد (برای مهاجرت).
         $hash = hash('sha256', $sent);
         $row = Db::one(
             'SELECT id, expires_at, revoked_at FROM fk_api_keys WHERE key_hash = ? LIMIT 1',
             [$hash]
         );
         if (!$row) {
+            // backward-compat فقط در صورت فعال‌سازی صریح (مهاجرت تدریجی)
+            if (defined('ALLOW_LEGACY_API_KEY') && ALLOW_LEGACY_API_KEY === true && defined('API_KEY') && API_KEY !== '' && API_KEY !== 'CHANGE_ME_TO_A_LONG_RANDOM_STRING_64_CHARS' && hash_equals(API_KEY, $sent)) {
+                return;
+            }
             Api::fail('کلید API نامعتبر است', 401, 'bad_api_key');
         }
         if ($row['revoked_at'] !== null) {
