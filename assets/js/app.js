@@ -185,6 +185,7 @@ async function boot() {
   }
 
   if (syncState().enabled && syncState().autoSync) startAutoSync();
+  initCloudBackupCron();
 
   // نقد ۰۱-۵-۵: listener قبلی beforeunload که location.hash را در
   // 'faktoryar_lastRoute' ذخیره می‌کرد، حذف شد. جستجو در کل کد نشان داد هیچ
@@ -285,6 +286,36 @@ function initHoverPrefetch() {
     const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
     if (V[key]) prefetchView(key);
   }, { passive: true });
+}
+
+/* ---------- پشتیبان خودکار ابری (cron) ---------- */
+function initCloudBackupCron() {
+  // بررسی هر ساعت؛ اگر پشتیبان خودکار ابری فعال باشد و بیش از ۲۴ ساعت از
+  // آخرین پشتیبان بگذرد، پشتیبان جدید آپلود می‌کند.
+  const CLOUD_BACKUP_INTERVAL = 24 * 60 * 60 * 1000; // ۲۴ ساعت
+  const CHECK_INTERVAL = 60 * 60 * 1000; // بررسی هر ساعت
+
+  setInterval(async () => {
+    const st = settings();
+    const cloud = st.cloud || {};
+    if (!cloud.auto || !cloud.endpoint || !cloud.passphrase) return;
+
+    const lastBackup = cloud.lastBackup ? new Date(cloud.lastBackup) : null;
+    if (lastBackup && Date.now() - lastBackup.getTime() < CLOUD_BACKUP_INTERVAL) return;
+
+    try {
+      const { uploadCloudBackup } = await import('./services/cloud-backup.js');
+      const io = await import('./services/io.js');
+      const data = io.exportAll ? io.exportAll() : null;
+      if (!data) return;
+      const r = await uploadCloudBackup(data, cloud.passphrase, cloud.endpoint, cloud.bucket, cloud.accessKey, cloud.secretKey);
+      setSettings({ cloud: { ...cloud, lastBackup: new Date().toISOString(), lastSize: r.size } });
+      log('پشتیبان خودکار ابری موفق', 'backup', '', r.size + 'B');
+    } catch (e) {
+      console.error('[cloud-backup] خطا در پشتیبان خودکار:', e);
+      log('خطا در پشتیبان خودکار ابری', 'backup', '', e.message || String(e));
+    }
+  }, CHECK_INTERVAL);
 }
 
 /* ---------- رویدادهای داده ---------- */
