@@ -18,6 +18,7 @@ import { navigate } from '../router.js';
 import { PAYMENT_METHODS } from '../data/defaults.js';
 import { saveDraft, loadDraft, clearDraft } from '../data/store.js';
 import { acquireLock, releaseLock, isLocked } from '../services/record-lock.js';
+import { isDocumentLocked, lockDocument } from '../domain/doc-lock.js';
 
 const E = escapeHtml;
 
@@ -44,6 +45,7 @@ async function renderDetail(docId, type, meta) {
   if (!doc) return notFoundPage(type);
   const st = settings();
   const page = h('div.page');
+  const docLocked = isDocumentLocked(docId);
   const { invoiceHTML, printInvoice, exportPDF, preview } = await import('../services/print.js');
   const io = await import('../services/io.js');
 
@@ -57,7 +59,7 @@ async function renderDetail(docId, type, meta) {
     actions: [
       btn('چاپ', { icon: 'print', variant: 'primary', onClick: () => printInvoice(doc.id) }),
       btn('دانلود PDF', { icon: 'download', variant: 'soft', onClick: async () => { await exportPDF(invoiceHTML(doc), `invoice-${doc.docNumber}`); notify.success('فایل PDF ساخته شد'); } }),
-      btn('ویرایش', { icon: 'edit', variant: 'outline', onClick: () => navigate('doc-form', { type: doc.type, edit: doc.id }) }),
+      btn('ویرایش', { icon: 'edit', variant: 'outline', onClick: () => navigate('doc-form', { type: doc.type, edit: doc.id }), disabled: docLocked, title: docLocked ? 'سند قفل شده است' : 'ویرایش' }),
       btn('کپی سند', { icon: 'copy', variant: 'ghost', onClick: () => { const c = duplicateDoc(doc.id); notify.success('کپی شد: ' + c.docNumber); navigate('doc-form', { type: c.type, view: c.id }); } }),
       btn('بازگشت به فهرست', { icon: 'back', variant: 'ghost', onClick: () => navigate(doc.type) }),
     ],
@@ -81,7 +83,7 @@ async function renderDetail(docId, type, meta) {
       onClick: async () => {
         const ok = await confirmDialog({ title: 'تأیید سند', message: 'با تأیید سند، گردش انبار و اثرات مالی ثبت می‌شود.', confirmText: 'تأیید سند' });
         if (!ok) return;
-        try { confirmDoc(doc.id); notify.success('سند تأیید و ثبت شد'); navigate('doc-form', { type: doc.type, view: doc.id }); }
+        try { confirmDoc(doc.id); lockDocument(doc.id); notify.success('سند تأیید و قفل شد'); navigate('doc-form', { type: doc.type, view: doc.id }); }
         catch (e) { notify.error(e.message); }
       },
     }));
