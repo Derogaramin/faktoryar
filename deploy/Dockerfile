@@ -18,7 +18,7 @@
 # =====================================================================
 
 # ─── مرحله ۱: builder (نصب وابستگی‌ها) ───
-FROM php:8.2-apache AS builder
+FROM php:8.6-apache AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -28,7 +28,7 @@ RUN apt-get update \
         pdo_mysql mysqli zip mbstring xml curl opcache bcmath
 
 # ─── مرحله ۲: runtime (تصویر نهایی سبک) ───
-FROM php:8.2-apache AS runtime
+FROM php:8.6-apache AS runtime
 
 LABEL org.opencontainers.image.title="faktoryar" \
       org.opencontainers.image.description="سامانه حسابداری فارسی خرید/فروش/تولید/انبار" \
