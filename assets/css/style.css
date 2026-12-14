@@ -1477,3 +1477,16 @@ td .btn-icon, th .btn-icon { min-height: 44px; min-width: 44px; }
   .data-table th, .data-table td { padding: 10px 12px; }
   .modal { padding: 16px; }
 }
+
+/* ---------- ویزارد چندمرحله‌ای (invoice-wizard) ---------- */
+.wizard { display: flex; flex-direction: column; gap: 18px; }
+.wizard-steps { display: flex; gap: 0; align-items: stretch; background: var(--card-2); border-radius: var(--radius-sm); padding: 6px; }
+.wizard-step { flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 7px; color: var(--muted); font-size: .86rem; transition: all var(--tr); }
+.wizard-step.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.wizard-step.done { color: var(--success); }
+.wizard-step .step-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--border); color: var(--text); font-size: .8rem; font-weight: 700; }
+.wizard-step.active .step-num { background: var(--primary); color: #fff; }
+.wizard-step.done .step-num { background: var(--success); color: #fff; }
+.wizard-content { min-height: 200px; }
+.wizard-nav { display: flex; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border-2); }
+.lock-banner.warn-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius-sm); color: var(--text); font-size: .9rem; margin-bottom: 14px; }

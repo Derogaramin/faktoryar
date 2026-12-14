@@ -19,6 +19,7 @@ import { PAYMENT_METHODS } from '../data/defaults.js';
 import { saveDraft, loadDraft, clearDraft } from '../data/store.js';
 import { acquireLock, releaseLock, isLocked } from '../services/record-lock.js';
 import { isDocumentLocked, lockDocument } from '../domain/doc-lock.js';
+import { createInvoiceWizard } from '../ui/invoice-wizard.js';
 
 const E = escapeHtml;
 
