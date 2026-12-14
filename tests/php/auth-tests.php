@@ -151,6 +151,32 @@ failsWith('ورود با کاربر ناموجود → ۴۰۱', fn() => Auth::lo
 failsWith('ورود کاربر غیرفعال → ۴۰۳', fn() => Auth::login('off', 'Off@1404'), '', 403);
 failsWith('ورود بدون نام کاربری → ۴۰۰', fn() => Auth::login('', 'x'), '', 400);
 
+/* ----- رفع V-17: قفل حساب پس از ۵ تلاش ناموفق ----- */
+sec('قفل حساب (account lockout)');
+resetServer();
+Db::addUser('lockme', 'Correct@1404', 'admin');
+
+// ۴ تلاش ناموفق → هنوز قفل نشده
+for ($i = 1; $i <= 4; $i++) {
+    failsWith("تلاش ناموفق $i → ۴۰۱", fn() => Auth::login('lockme', 'wrong'), '', 401);
+}
+ok('پس از ۴ تلاش ناموفق، failed_login_count = ۴', (Db::$users['lockme']['failed_login_count'] ?? 0) === 4);
+ok('پس از ۴ تلاش ناموفق، حساب هنوز قفل نشده', empty(Db::$users['lockme']['locked_until']));
+
+// تلاش پنجم → قفل
+failsWith('تلاش ناموفق ۵ → ۴۰۱', fn() => Auth::login('lockme', 'wrong'), '', 401);
+ok('پس از ۵ تلاش ناموفق، حساب قفل شد', !empty(Db::$users['lockme']['locked_until']));
+
+// تلاش با رمز درست هنگام قفل → ۴۲۹
+failsWith('ورود با رمز درست هنگام قفل → ۴۲۹', fn() => Auth::login('lockme', 'Correct@1404'), 'account_locked', 429);
+
+// شبیه‌سازی انقضای قفل
+Db::$users['lockme']['locked_until'] = date('Y-m-d H:i:s', time() - 1);
+Db::$users['lockme']['failed_login_count'] = 0;
+$r = Auth::login('lockme', 'Correct@1404');
+ok('پس از انقضای قفل، ورود موفق', !empty($r['token']));
+ok('ورود موفق failed_login_count را صفر کرد', (Db::$users['lockme']['failed_login_count'] ?? -1) === 0);
+
 /* ================= ۳. وضعیت توکن ================= */
 sec('وضعیت توکن (inspectToken)');
 

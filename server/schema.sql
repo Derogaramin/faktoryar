@@ -53,6 +53,8 @@ CREATE TABLE `fk_users` (
   `login_count`          INT UNSIGNED NOT NULL DEFAULT 0,
   `created_at`           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `failed_login_count`   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'رفع V-17: شمارش ورودهای ناموفق متوالی',
+  `locked_until`         DATETIME     DEFAULT NULL COMMENT 'رفع V-17: قفل حساب پس از ۵ تلاش ناموفق (۱۵ دقیقه)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci

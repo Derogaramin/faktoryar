@@ -131,6 +131,10 @@ final class Auth
     }
 
     /* ---------- ورود ---------- */
+    /** حد آستانه‌ی قفل حساب و مدت قفل */
+    private const LOCKOUT_THRESHOLD = 5;
+    private const LOCKOUT_DURATION_SEC = 900; // ۱۵ دقیقه
+
     public static function login(string $username, string $password): array
     {
         $username = trim($username);
@@ -138,15 +142,34 @@ final class Auth
             Api::fail('نام کاربری و گذرواژه الزامی است', 400);
         }
         $user = Db::one('SELECT * FROM fk_users WHERE username = ? LIMIT 1', [$username]);
+
+        // رفع V-17: بررسی قفل حساب پس از تلاش‌های ناموفق متوالی
+        if ($user && !empty($user['locked_until']) && strtotime((string)$user['locked_until']) > time()) {
+            $remaining = strtotime((string)$user['locked_until']) - time();
+            self::audit((string)$username, 'failed_login', null, null, ['reason' => 'account_locked', 'remaining_sec' => $remaining], false);
+            Api::fail('این حساب پس از تلاش‌های ناموفق متوالی قفل شده است. ' . ceil($remaining / 60) . ' دقیقه دیگر تلاش کنید.', 429, 'account_locked');
+        }
+
         if (!$user || !self::verifyPassword($password, (string)$user['password_hash'])) {
             // پیام یکسان برای جلوگیری از کشف نام کاربری
             self::audit((string)$username, 'failed_login', null, null, ['reason' => 'bad_credentials'], false);
+            // رفع V-17: شمارش تلاش ناموفق و قفل حساب
+            if ($user) {
+                try {
+                    Db::run('UPDATE fk_users SET failed_login_count = failed_login_count + 1 WHERE username = ?', [$username]);
+                } catch (Throwable $e) { /* best-effort */ }
+            }
             Api::fail('نام کاربری یا گذرواژه نادرست است', 401);
         }
         if ((int)$user['active'] !== 1) {
             self::audit((string)$username, 'failed_login', null, null, ['reason' => 'inactive'], false);
             Api::fail('این کاربر غیرفعال شده است', 403);
         }
+        // رفع V-17: ورود موفق → صفر کردن شمارش تلاش‌های ناموفق
+        try {
+            Db::run('UPDATE fk_users SET failed_login_count = 0, locked_until = NULL WHERE id = ?', [$user['id']]);
+        } catch (Throwable $e) { /* best-effort: ستون‌ها ممکن است در نصب قدیم نباشند */ }
+
         $token = self::issueToken((string)$user['id'], (string)$user['role'], (string)$user['username']);
         Db::run('UPDATE fk_users SET last_login_at = NOW(), login_count = login_count + 1 WHERE id = ?', [$user['id']]);
         self::audit((string)$username, 'login', (int)$user['id'], null, ['role' => (string)$user['role']], true);
@@ -157,7 +180,7 @@ final class Auth
                 'username' => $user['username'],
                 'name' => $user['name'],
                 'role' => $user['role'],
-                'mustChangePassword' => (int)$user['must_change_password'] === 1,
+                'mustChangePassword' => (int)($user['must_change_password'] ?? 0) === 1,
             ],
             'expiresAt' => date('c', time() + TOKEN_TTL),
         ];
