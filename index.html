@@ -87,21 +87,18 @@
 <link rel="stylesheet" href="assets/css/print.css">
 
 <!-- کتابخانه‌های اختیاری (محلی، آفلاین)
-     رفع V-12: افزودن integrity (SRI) برای جلوگیری از اجرای کد جعلی در صورت
-     تخریب فایل vendor. هش‌ها با openssl dgst -sha384 محاسبه شده‌اند.
-     اگر فایلی را به‌روز کردید، هش متناظر را با دستور بالا بازمحاسبه کنید. -->
-<script src="vendor/jspdf.umd.min.js"
-        integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/"
-        crossorigin="anonymous" defer></script>
-<script src="vendor/html2canvas.min.js"
-        integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H"
-        crossorigin="anonymous" defer></script>
-<script src="vendor/xlsx.full.min.js"
-        integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw"
-        crossorigin="anonymous" defer></script>
-<script src="vendor/chart.umd.min.js"
-        integrity="sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt"
-        crossorigin="anonymous" defer></script>
+     رفع V-12: integrity (SRI) برای جلوگیری از اجرای کد جعلی.
+     بهبود LCP: این کتابخانه‌ها دیگر در ابتدا بارگذاری نمی‌شوند —
+     به‌صورت تنبل توسط assets/js/utils/vendor-loader.js هنگام نیاز
+     (خروجی Excel، خروجی PDF) با همان هش SRI بارگذاری می‌شوند.
+     chart.umd.js حذف شد: charts.js از SVG استفاده می‌کند و این
+     کتابخانه استفاده نمی‌شد (۲۰۴KB صرفه‌جویی).
+     اگر فایلی را به‌روز کردید، هش متناظر را با openssl dgst -sha384
+     بازمحاسبه و در vendor-loader.js به‌روز کنید. -->
+
+<!-- modulepreload: پیش‌بارگذاری ماژول داشبورد (مسیر پیش‌فرض) برای کاهش LCP -->
+<link rel="modulepreload" href="assets/js/views/dashboard.js">
+<link rel="modulepreload" href="assets/js/app.js">
 </head>
 <body>
 

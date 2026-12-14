@@ -166,6 +166,7 @@ async function boot() {
   bindShortcuts();
   bindDataEvents();
   initAuth();
+  initHoverPrefetch();
 
   // راه‌اندازی سخت‌افزار (بارکدخوان کیبوردی سراسری)
   initHardware();
@@ -259,6 +260,31 @@ function bindShortcuts() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
   const quick = ['dashboard', 'sale', 'purchase', 'inventory', 'finance', 'report-pnl', 'settings', 'data', 'guide'];
   keys.forEach((k, i) => onKey('alt+' + k, () => navigate(quick[i]), { allowInInput: true }));
+}
+
+/* ---------- پیش‌بارگذاری ماژول‌ها هنگام hover ---------- */
+const prefetched = new Set();
+function prefetchView(viewKey) {
+  const loader = V[viewKey];
+  if (!loader || prefetched.has(viewKey)) return;
+  prefetched.add(viewKey);
+  // Trigger the dynamic import so the module is cached before navigation
+  loader().catch(() => { prefetched.delete(viewKey); });
+}
+function initHoverPrefetch() {
+  // روی hover/focus لینک‌های ناوبری، ماژول نما را پیش‌بارگذاری کن
+  document.addEventListener('mouseover', (e) => {
+    const link = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!link) return;
+    const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
+    if (V[key]) prefetchView(key);
+  }, { passive: true });
+  document.addEventListener('focusin', (e) => {
+    const link = e.target.closest && e.target.closest('a[href^="#/"]');
+    if (!link) return;
+    const key = link.getAttribute('href').replace(/^#\/?/, '').split('?')[0].split('/')[0];
+    if (V[key]) prefetchView(key);
+  }, { passive: true });
 }
 
 /* ---------- رویدادهای داده ---------- */

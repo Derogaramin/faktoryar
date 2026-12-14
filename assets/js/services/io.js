@@ -10,6 +10,15 @@ import { toNumber } from '../utils/numbers.js';
 import { uid } from '../utils/helpers.js';
 import { saveDoc } from '../domain/documents.js';
 import { addCheque } from '../domain/cheques.js';
+import { loadXLSX } from '../utils/vendor-loader.js';
+
+/** بارگذاری تنبل XLSX و سپس ارجاع به global آن */
+async function ensureXLSX() {
+  if (typeof XLSX === 'undefined') {
+    await loadXLSX();
+  }
+  if (typeof XLSX === 'undefined') throw new Error('کتابخانه اکسل بارگذاری نشده است');
+}
 
 /* ---------------- تعریف ساختار خروجی‌ها ---------------- */
 
@@ -140,8 +149,8 @@ export function exportTableCSV(key, opts = {}) {
   return { count: rows.length };
 }
 
-export function exportTableXLSX(keys) {
-  if (typeof XLSX === 'undefined') throw new Error('کتابخانه اکسل بارگذاری نشده است');
+export async function exportTableXLSX(keys) {
+  await ensureXLSX();
   const list = Array.isArray(keys) ? keys : [keys];
   const wb = XLSX.utils.book_new();
   for (const k of list) {
@@ -159,8 +168,8 @@ export function exportTableXLSX(keys) {
   XLSX.writeFile(wb, `faktoryar-${stamp()}.xlsx`);
 }
 
-export function exportRowsToXLSX(rows, columns, sheetName = 'گزارش', filename) {
-  if (typeof XLSX === 'undefined') throw new Error('کتابخانه اکسل بارگذاری نشده است');
+export async function exportRowsToXLSX(rows, columns, sheetName = 'گزارش', filename) {
+  await ensureXLSX();
   const wb = XLSX.utils.book_new();
   const data = rows.map(r => {
     const o = {};
