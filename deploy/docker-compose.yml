@@ -26,11 +26,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: faktoryar:1.4.0
+    image: faktoryar:2.1.0
     container_name: faktoryar-web
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "${WEB_PORT:-8080}:8080"
     environment:
       # اتصال به پایگاه داده (نام سرویس db به عنوان hostname)
       DB_HOST: db
@@ -55,8 +55,23 @@ services:
         condition: service_healthy
     networks:
       - faktoryar-net
+    # رفع V-23: resource limits برای جلوگیری از مصرف بیش از حد
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1.0'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+    # رفع V-24: logging rotation برای جلوگیری از پر شدن دیسک
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost/server/check.php?health=1"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/server/check.php?health=1"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -89,9 +104,25 @@ services:
       - ../server/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./mysql/conf.d:/etc/mysql/conf.d:ro
       - ./logs/mysql:/var/log/mysql
-    ports:
-      # در محیط عملیاتی این پورت را expose نکنید!
-      - "${DB_PORT:-3306}:3306"
+    # رفع V-25: در محیط عملیاتی، پورت DB نباید expose شود
+    # (برای دسترسی از بیرون، از tunnel SSH استفاده کنید)
+    # ports:
+    #   - "${DB_PORT:-3306}:3306"
+    # رفع V-23: resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '2.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    # رفع V-24: logging rotation
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 10s
