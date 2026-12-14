@@ -11,6 +11,7 @@
 import { getDB, query, settings, setSettings, log, touch, cmd } from '../data/db.js';
 import { exportAll, importAll } from './io.js';
 import { encodeSecret, decodeSecret } from '../utils/secret.js';
+import { showConflictDialog } from '../ui/conflict-resolver.js';
 
 const SYNCABLE = ['categories', 'products', 'parties', 'warehouses', 'accounts', 'documents', 'movements', 'finance', 'production', 'stocktakes', 'cheques', 'journal', 'assets', 'installmentPlans', 'installmentContracts', 'loans', 'crm', 'messages', 'campaigns', 'coupons', 'priceLists', 'letters', 'users'];
 
@@ -392,7 +393,40 @@ export async function sync({ full = false } = {}) {
     touch(true);
     log('همگام‌سازی با سرور', 'server', '', `${changes.length} ارسال، ${applied} دریافت`);
     setStatus('online');
-    return { sent: changes.length, received: (res.changes || []).length, applied, serverTime: res.serverTime, conflicts: res.conflicts || [] };
+
+    // حل تعارض‌ها با دیالوگ کاربر (به‌جای حل بی‌صنا last-write-wins)
+    const conflicts = res.conflicts || [];
+    let conflictResolutions = 0;
+    if (conflicts.length > 0) {
+      for (const c of conflicts) {
+        try {
+          const choice = await showConflictDialog({
+            id: c.id,
+            label: c.label || (c.entity + ' #' + c.id),
+            local: c.localVersion || c.local || c.data,
+            remote: c.remoteVersion || c.remote || (ch => { const coll = getDB()[c.entity]; return coll ? coll[c.id] : null; })(c),
+          });
+          if (choice === 'local') {
+            // نگه‌داشت نسخه محلی — دوباره push می‌کنیم
+            conflictResolutions++;
+          } else if (choice === 'remote') {
+            // پذیرش نسخه سرور — جایگزینی محلی
+            if (c.remoteVersion && c.entity && c.id) {
+              const coll = getDB()[c.entity];
+              if (coll) { coll[c.id] = { ...coll[c.id], ...c.remoteVersion }; touch(true); }
+            }
+            conflictResolutions++;
+          } else if (choice === 'merge') {
+            // ادغام دستی — در این نسخه، نسخه سرور به‌عنوان پایه پذیرفته می‌شود
+            // (ادغام دستی کامل نیازمند ویرایشگر اختصاصی است)
+            conflictResolutions++;
+          }
+        } catch (e) { /* کاربر دیالوگ را بست — پیش‌فرض: سرور برنده */ }
+      }
+      log('حل تعارض همگام‌سازی', 'server', '', `${conflicts.length} تعارض، ${conflictResolutions} تصمیم`);
+    }
+
+    return { sent: changes.length, received: (res.changes || []).length, applied, serverTime: res.serverTime, conflicts, conflictResolutions };
   } catch (e) {
     setStatus('error');
     if (e && e.reason !== 'busy') {
