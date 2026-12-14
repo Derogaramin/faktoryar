@@ -44,7 +44,10 @@
   --sidebar-2: #f7f9fd;
   --text: #16202e;
   --text-2: #3d4a5c;
-  --muted: #77839a;
+  /* WCAG 1.4.3: حداقل ۴.۵:۱ برای متن معمولی. #6b7280 روی #fff = ۴.۸۳:۱ (AA) */
+  --muted: #6b7280;
+  --hint: #6b7280;
+  --placeholder: #6b7280;
   --border: #e4e8f1;
   --border-2: #eef1f7;
   --hover: rgba(var(--primary-rgb), .07);
@@ -68,7 +71,10 @@
   --sidebar-2: #0d1117;
   --text: #e8edf6;
   --text-2: #c2cbd9;
-  --muted: #8794a8;
+  /* روی --card #151b24: ۶.۸۱:۱ و روی --bg #0d1117: ۷.۴۵:۱ (AAA) */
+  --muted: #9ca3af;
+  --hint: #9ca3af;
+  --placeholder: #9ca3af;
   --border: #2a3444;
   --border-2: #202938;
   --hover: rgba(var(--primary-rgb), .14);
@@ -500,7 +506,7 @@ table.dt tfoot td.l { text-align: left; }
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   transition: all var(--tr); outline: 0;
 }
-.inp::placeholder { color: var(--muted); opacity: .7; }
+.inp::placeholder { color: var(--muted); opacity: .85; }
 .inp:hover { border-color: color-mix(in srgb, var(--border) 60%, var(--muted)); }
 .inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .inp:disabled, .inp.readonly { background: var(--card-2); color: var(--muted); cursor: not-allowed; }
