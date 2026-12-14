@@ -14,6 +14,46 @@
 
 ---
 
+## [v2.1.0] — ۱۴۰۵/۰۹/۲۵ (۲۰۲۶-۱۲-۱۵)
+
+### 🔒 امنیت
+- **fix(security):** مهاجرت هش‌های قدیمی PIN به PBKDF2 (۱۰۰٬۰۰۰ تکرار) در اولین ورود — V-07
+- **fix(security):** حذف fallback XOR از `encodeSecretAsync` — اسرار جدید همیشه با WebCrypto AES-GCM رمزنگاری می‌شوند — V-08
+- **fix(security):** مهاجرت خودکار اسرار قدیمی (قالب o1/XOR) به قالب جدید e2/AES-GCM در boot
+- **feat(record-lock):** قفل رکورد هنگام ویرایش سند برای جلوگیری از تداخل چندکاربره
+
+### ♿ دسترس‌پذیری
+- **fix(a11y):** رفع ۱۰ نقض `color-contrast` با تیره کردن `--muted` در تم روشن و تاریک (WCAG 1.4.3 AA)
+- **fix(a11y):** رفع ۴ نقض `select-name` با `aria-label` و `for/id` در docForm و ledger
+- **fix(a11y):** رفع `aria-dialog-name` با `aria-labelledby` روی همه‌ی مودال‌ها
+- **fix(a11y):** اتصال `a11y.js` (labeledField, makeClickable, ariaLabel) از سرگردانی
+
+### ⚡ عملکرد
+- **perf(router):** lazy-load کتابخانه‌های vendor (jsPDF, html2canvas, XLSX) — حذف ~۱.۶MB از مسیر بحرانی
+- **perf(router):** حذف `chart.umd.js` (۲۰۴KB) — کتابخانه استفاده‌نشده (charts.js از SVG استفاده می‌کند)
+- **perf(router):** `modulepreload` برای داشبورد + hover-prefetch برای لینک‌های ناوبری
+- **fix(print):** اصلاح bug موجود در `exportPDF` (pdf, ph, pw تعریف‌نشده → ReferenceError)
+
+### ✨ افزوده
+- **feat(cloud-backup):** اتصال UI پشتیبان ابری (S3-compatible) با رمزنگاری E2E + cron خودکار
+- **feat(conflict-resolver):** اتصال دیالوگ حل تعارض همگام‌سازی در sync (به‌جای حل بی‌صدا)
+- **feat(invoice-wizard):** اتصال ماژول ویزارد چندمرحله‌ای + CSS
+- **feat(misc):** اتصال doc-lock (قفل سند پس از تأیید) + mouodian-export (CSV/XML) + tax-reports (vatReport, quarterlyTransactions)
+
+### 🐛 رفع
+- **fix(ci):** quote کلید `on` در `ci.yml` برای جلوگیری از تفسیر boolean YAML
+- **fix(mouodian):** افزودن ردیف هزینه‌ی جانبی به payload مؤدیان — جمع ردیف‌ها اکنون با مبلغ قابل پرداخت برابر است
+- **fix(docForm):** اصلاح edit flow (params.edit اکنون به renderForm با سند موجود می‌رود)
+- **fix(record-lock):** اصلاح import سرگردان `serverRequest` → `callRaw` در record-lock.js
+- **fix(print):** `exportPDF` اکنون `pdf`, `ph`, `pw` را تعریف می‌کند (قبلاً ReferenceError)
+
+### 🔧 تغییرات فنی
+- افزودن `assets/js/utils/vendor-loader.js` برای بارگذاری تنبل vendor با SRI
+- `fieldWrap` در docForm.js اکنون `for/id` تولید می‌کند
+- ۱۰۰۳ آزمون هسته (۱۰۰۰ اصلی + ۳ جدید برای مؤدیان با extraCost)
+
+---
+
 ## [v2.0.0] — ۱۴۰۵/۰۹/۰۱
 
 ### ✨ افزوده

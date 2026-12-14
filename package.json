@@ -1,6 +1,6 @@
 {
   "name": "faktoryar",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "سامانه حسابداری فارسی خرید، فروش، تولید و انبار — کاملاً آفلاین، بدون سرور",
   "type": "module",
   "main": "index.html",

@@ -11,8 +11,8 @@
 | فرمان | توضیح | تعداد آزمون | زمان اجرا |
 |-------|-------|-------------|-----------|
 | `bash tests/syntax.sh` | بررسی نحو همه ماژول‌های JS | — | ~۲ ثانیه |
-| `node tests/run-tests.mjs` | آزمون‌های هسته | ۱۰۰۰ | ~۵ ثانیه |
-| `node tests/smoke.mjs` | آزمون دود رابط کاربری (jsdom) | ۵۳ | ~۸ ثانیه |
+| `node tests/run-tests.mjs` | آزمون‌های هسته | ۱۰۰۳ | ~۵ ثانیه |
+| `node tests/smoke.mjs` | آزمون دود رابط کاربری (jsdom) | ۸۱ | ~۸ ثانیه |
 | `node tests/e2e.mjs` | آزمون E2E (Puppeteer) | ۱۲ | ~۳۰ ثانیه |
 | `node tests/php/run-integration.mjs` | آزمون یکپارچه‌سازی PHP | ۲۴ | ~۱۰ ثانیه |
 | `bash tests/run-all.sh` | اجرای همه (به‌جز E2E) | ~۴۵۷ | ~۲۵ ثانیه |

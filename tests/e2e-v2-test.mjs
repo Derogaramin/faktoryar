@@ -1,16 +1,16 @@
 /**
- * آزمون end-to-end نسخه ۲.۰.0
+ * آزمون end-to-end نسخه ۲.۱.0
  */
 import { assertEquals, runTests } from './test-helpers.mjs';
 
-async function testVersionIs200() {
+async function testVersionIs210() {
   let ok = false;
   try {
     const fs = await import('fs');
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
-    ok = pkg.version === '2.0.0';
+    ok = pkg.version === '2.1.0';
   } catch {}
-  assertEquals('نسخه package.json برابر 2.0.0 است', ok, true, 0);
+  assertEquals('نسخه package.json برابر 2.1.0 است', ok, true, 0);
 }
 
 async function testAllDocsPresent() {
@@ -23,4 +23,4 @@ async function testAllDocsPresent() {
   assertEquals('همه مستندات نسخه ۲ موجودند', ok, true, 0);
 }
 
-runTests('E2E v2.0.0', [testVersionIs200, testAllDocsPresent]);
+runTests('E2E v2.1.0', [testVersionIs210, testAllDocsPresent]);
