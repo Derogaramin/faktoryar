@@ -8,7 +8,7 @@
  *  - درخواست‌های API سرور : همیشه شبکه (بدون کش) تا داده همگام‌سازی کهنه نشود
  */
 
-const VERSION = 'faktoryar-v1.8.2';
+const VERSION = 'faktoryar-v2.1.0';
 const CACHE_APP = VERSION + '-app';
 const CACHE_STATIC = VERSION + '-static';
 
@@ -26,6 +26,7 @@ const PRECACHE = [
   './vendor/Vazirmatn-Black.woff2',
   './assets/icons/icon.svg',
   './assets/js/app.js',
+  './assets/js/sw-register.js',
   './assets/js/router.js',
   './assets/js/data/store.js',
   './assets/js/data/db.js',
@@ -40,6 +41,10 @@ const PRECACHE = [
   './assets/js/utils/files.js',
   './assets/js/utils/charts.js',
   './assets/js/utils/barcode.js',
+  './assets/js/utils/sha256.js',
+  './assets/js/utils/secret.js',
+  './assets/js/utils/a11y.js',
+  './assets/js/utils/vendor-loader.js',
   './assets/js/domain/costing.js',
   './assets/js/domain/inventory.js',
   './assets/js/domain/documents.js',
@@ -75,12 +80,12 @@ const PRECACHE = [
   './assets/js/views/notFound.js',
 ];
 
-/* کتابخانه‌های سنگین و اختیاری — در پس‌زمینه کش می‌شوند */
+/* کتابخانه‌های سنگین و اختیاری — در پس‌زمینه کش می‌شوند.
+   v2.1.0: chart.umd.min.js حذف شد (استفاده‌نشده). بقیه هنگام نیاز از vendor-loader.js بارگذاری می‌شوند. */
 const LAZY_CACHE = [
   './vendor/jspdf.umd.min.js',
   './vendor/html2canvas.min.js',
   './vendor/xlsx.full.min.js',
-  './vendor/chart.umd.min.js',
 ];
 
 /* ---------- نصب ---------- */

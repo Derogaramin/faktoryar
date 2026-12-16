@@ -10,24 +10,13 @@
 <meta name="keywords" content="حسابداری, فارسی, خرید, فروش, انبار, تولید, تقویم شمسی, آفلاین, PWA, فاکتوریار">
 <meta name="robots" content="index, follow">
 
-<!-- رفع V-13: CSP سمت کلاینت.
+<!-- رفع V-13/V-20: CSP سمت کلاینت (یک خط — خط‌شکستن با \ در HTML نامعتبر است).
      در حالت آفلاین‌اول، همه‌ی منابع same-origin هستند؛ connect-src به دامنه‌ی
-     سامانه مؤدیان (api.tax.gov.ir) و سرورهای کاربر (خط کلی) محدود شده است.
-     object-src 'none' و base-uri 'self' برای جلوگیری از plugin/object مخرب.
-     اگر در آینده دامنه‌ی خارجی جدیدی اضافه کردید، این CSP را به‌روز کنید. -->
-<meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; \
-               script-src 'self'; \
-               style-src 'self' 'unsafe-inline'; \
-               img-src 'self' data: blob:; \
-               font-src 'self' data:; \
-               connect-src 'self' https://api.tax.gov.ir http: https:; \
-               object-src 'none'; \
-               base-uri 'self'; \
-               form-action 'self'; \
-               frame-ancestors 'self'; \
-               manifest-src 'self'; \
-               worker-src 'self';">
+     سامانه مؤدیان (api.tax.gov.ir) و سرورهای کاربر محدود شده است.
+     script-src بدون 'unsafe-inline' (inline scriptها به external منتقل شدند).
+     style-src 'unsafe-inline' برای CSS variables داینامیک لازم است.
+     img-src data: برای لوگو/تصاویر base64 لازم است. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; manifest-src 'self'; worker-src 'self';">
 
 <!-- Open Graph / Social Media -->
 <meta property="og:type" content="website">
