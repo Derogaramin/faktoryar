@@ -544,7 +544,14 @@ function renderForm(type, meta, existing, params) {
     const w = hwBus.lastWeight({ requireStable: true });
     if (!w) { notify.warn('وزن پایداری از ترازو خوانده نشده است — از بخش «اتصال سخت‌افزار» وزن را ثبت کنید.'); return; }
     const idx = state.items.length ? state.items.length - 1 : -1;
-    if (idx < 0) { addItem({ name: 'کالای وزنی', qty: w.kg || w.weight, unit: 'کیلوگرم' }); notify.success(`وزن ${qtyFmt(w.weight)} ${w.unit} در ردیف جدید گذاشته شد`); updateTotals(); return; }
+    if (idx < 0) {
+      // ردیف جدید: واحد کالا از تنظیمات پیش‌فرض یا ترازو استفاده می‌شود
+      const defaultUnit = st.inventory.unit || 'کیلوگرم';
+      addItem({ name: 'کالای وزنی', qty: w.kg || w.weight, unit: defaultUnit });
+      notify.success(`وزن ${qtyFmt(w.weight)} ${w.unit} در ردیف جدید گذاشته شد`);
+      updateTotals();
+      return;
+    }
     const it = state.items[idx];
     const cfg = hwBus.hwSettings().scale;
     const val = cfg.priceMode === 'perUnit' ? toNumber(w.weight) : toNumber(w.kg || w.weight);

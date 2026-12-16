@@ -434,7 +434,7 @@ export function productSheetHTML(productId) {
         ${p.note ? `<p class="ps-note">${E(p.note)}</p>` : ''}
         <table class="ps-table"><thead><tr>
           <th class="c">#</th><th>تنوع / مشخصه</th><th class="c">SKU</th><th class="c">بارکد</th>
-          <th class="n">قیمت فروش</th><th class="c">واحد</th><th class="n">وزن (کگ)</th>
+          <th class="n">قیمت فروش</th><th class="c">واحد</th><th class="n">وزن هر ${E(p.unit || 'واحد')} (کگ)</th>
         </tr></thead><tbody>${rows}</tbody></table>
         ${vs.length ? `<div class="ps-sum small mut">این کالا ${L(vs.length)} تنوع دارد.</div>` : ''}
       </div>

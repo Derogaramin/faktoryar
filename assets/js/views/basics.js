@@ -194,9 +194,16 @@ export async function productsView(params = {}) {
       { name: 'code', label: 'کد کالا', required: true, placeholder: 'مثلاً FG-4001' },
       { name: 'name', label: 'نام کالا / خدمت', required: true, full: true, placeholder: 'نام کامل و دقیق' },
       { name: 'barcode', label: 'بارکد کالا', placeholder: 'برای اسکنر بارکد' },
-      { name: 'weight', label: 'وزن هر واحد (کیلوگرم)', type: 'number', placeholder: 'برای باسکول و حمل' },
+      { name: 'weight', label: `وزن هر ${p.unit || 'واحد'} (کیلوگرم)`, type: 'number', placeholder: 'برای باسکول و حمل' },
       { name: 'categoryId', label: 'دسته‌بندی', type: 'select', options: catOptions(), placeholder: '— انتخاب —' },
-      { name: 'unit', label: 'واحد', type: 'select', options: unitOptions, valueKey: 'id', labelKey: 'label', placeholder: '—' },
+      { name: 'unit', label: 'واحد', type: 'select', options: unitOptions, valueKey: 'id', labelKey: 'label', placeholder: '—', onChange: (val) => {
+        // به‌روزرسانی داینامیک برچسب فیلد وزن بر اساس واحد انتخاب‌شده
+        const weightField = fb && fb.refs && fb.refs.weight ? fb.refs.weight.closest('.field') : null;
+        if (weightField) {
+          const lbl = weightField.querySelector('label');
+          if (lbl) lbl.innerHTML = `وزن هر ${E(val || 'واحد')} (کیلوگرم) <span class="req"></span>`;
+        }
+      } },
       { name: 'type', label: 'نوع', type: 'select', options: Object.entries(PRODUCT_TYPES).map(([id, label]) => ({ id, label })), valueKey: 'id', labelKey: 'label' },
       { type: 'section', label: 'قیمت‌گذاری' },
       { name: 'purchasePrice', label: 'قیمت خرید (بهای تمام‌شده)', type: 'number', money: true },
